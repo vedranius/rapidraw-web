@@ -15,9 +15,9 @@ const bridge = async (cmd, args) => {
   if (cmd === 'generate_preview_for_path') return Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
   if (cmd === 'list_images_in_dir') return [{ path: '/photos/a.raf', rating: 2, is_raw: true, is_edited: false, tags: [] }];
   if (cmd === 'cull_images') {
-    const sc = (p, aiScore, sharpnessMetric = 300) => ({ path: p, aiScore, sharpnessMetric, exposureMetric: 0.5, highlightClip: 0, shadowClip: 0, tags: ['stage'] });
-    return { similarGroups: [{ representative: sc('/photos/b1', 0.9), duplicates: [sc('/photos/b2', 0.8)] }], blurryImages: [sc('/photos/soft', 0.95, 10)], failedPaths: [],
-      scores: [sc('/photos/b1', 0.9), sc('/photos/b2', 0.8), sc('/photos/soft', 0.95, 10), sc('/photos/c', 0.7), sc('/photos/d', 0.6)] };
+    const sc = (p, qualityScore, sharpness = 60, eyesClosed = false) => ({ path: p, qualityScore, sharpness, exposure: 0.9, eyesClosed });
+    return { similarGroups: [[sc('/photos/b1', 0.9), sc('/photos/b2', 0.8)]], blurryImages: [sc('/photos/soft', 0.95, 10)], closedEyes: [sc('/photos/eyes', 0.97, 60, true)], failedPaths: [],
+      scores: [sc('/photos/b1', 0.9), sc('/photos/b2', 0.8), sc('/photos/soft', 0.95, 10), sc('/photos/eyes', 0.97, 60, true), sc('/photos/c', 0.7), sc('/photos/d', 0.6)] };
   }
   if (cmd === 'read_exif_for_paths') return { '/photos/b1': { PhotographicSensitivity: '6400' } };
   return null;
@@ -153,16 +153,20 @@ test('installed skills override built-in ones and can be removed', async () => {
 
 test('rank keeps the best of a burst, drops soft frames, adds ISO', async () => {
   calls.length = 0;
-  const r = await call('rapidraw_rank', { paths: ['/photos/b1', '/photos/b2', '/photos/soft', '/photos/c', '/photos/d'], top: 2 });
+  const r = await call('rapidraw_rank', { paths: ['/photos/b1', '/photos/b2', '/photos/soft', '/photos/eyes', '/photos/c', '/photos/d'], top: 2 });
   assert.ok(!r.isError, r.content[0].text);
   const out = JSON.parse(r.content[0].text);
   assert.deepEqual(out.best.map((x) => x.path), ['/photos/b1', '/photos/c']);
   assert.equal(out.best[0].iso, 6400);
   assert.equal(out.droppedDuplicates, 1);
   assert.equal(out.droppedSoft, 1);
-  assert.equal(calls.find(([c]) => c === 'cull_images')[1].settings.includeScores, true);
-  const all = JSON.parse((await call('rapidraw_rank', { paths: ['/photos/b1'], top: 10, keepDuplicates: true, keepSoft: true })).content[0].text);
-  assert.equal(all.best.length, 5);
+  assert.equal(out.droppedClosedEyes, 1);
+  const sent = calls.find(([c]) => c === 'cull_images')[1];
+  assert.equal(sent.settings.includeScores, true);
+  assert.equal(sent.settings.similarity, 'medium');
+  assert.deepEqual(sent.protectedPaths, []);
+  const all = JSON.parse((await call('rapidraw_rank', { paths: ['/photos/b1'], top: 10, keepDuplicates: true, keepSoft: true, keepClosedEyes: true })).content[0].text);
+  assert.equal(all.best.length, 6);
 });
 
 test('set_library flags headless, or through the open tab', async () => {
@@ -171,7 +175,7 @@ test('set_library flags headless, or through the open tab', async () => {
   assert.ok(!r.isError, r.content[0].text);
   assert.deepEqual(calls.find(([c]) => c === 'set_flag_for_paths')[1], { paths: ['/photos/b1', '/photos/c'], flag: 'pick' });
   assert.equal(calls.find(([c]) => c === 'set_rating_for_paths')[1].rating, 4);
-  assert.equal(calls.find(([c]) => c === 'add_tag_for_paths')[1].tag, 'concert');
+  assert.deepEqual(calls.find(([c]) => c === 'add_keywords_for_paths')[1].keywords, [['concert']]);
   const sent = [];
   const ws = { readyState: 1, send: (s) => { const { payload } = JSON.parse(s); sent.push(payload); setImmediate(() => mcp.commands.__rr_mcp_result({ rid: payload.rid, result: { ok: true } })); } };
   mcp.commands.__rr_mcp_hello({ state: {} }, ws);
@@ -198,4 +202,19 @@ test('the generated data is complete', () => {
   assert.ok(data.reference.includes('exposure'));
   assert.ok('exposure' in data.defaults);
   assert.ok(data.agentSkills['rapidraw-editor']);
+});
+
+test('learns from MCP edits and feedback', async () => {
+  let r = await call('rapidraw_apply_adjustments', { paths: ['/photos/b1'], adjustments: { exposure: 0.4 }, request: 'concert, deep blacks' });
+  assert.ok(!r.isError, r.content[0].text);
+  r = await call('rapidraw_feedback', { paths: ['/photos/b1'], rating: 5, note: 'perfect' });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.equal(JSON.parse(r.content[0].text).record.scene, 'concert');
+  r = await call('rapidraw_feedback', { note: 'keep skin natural', scope: 'always' });
+  const learned = JSON.parse((await call('rapidraw_learned', { scene: 'concert' })).content[0].text);
+  assert.equal(learned.rated, 1);
+  assert.match(learned.guidance, /keep skin natural/);
+  assert.ok((await call('rapidraw_feedback', {})).isError);
+  const forgot = JSON.parse((await call('rapidraw_feedback', { action: 'forget', all: true })).content[0].text);
+  assert.ok(forgot.forgotten >= 2);
 });

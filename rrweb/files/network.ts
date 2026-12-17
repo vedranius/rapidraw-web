@@ -98,7 +98,6 @@ export function mountNetwork(tabs: HTMLElement) {
     const slow = p && p.ms > 400;
     badge.textContent = !connected ? 'Reconnecting…' : !last ? '…' : `↓${mbit(last.mbps)}${last.up ? ` ↑${mbit(last.up)}` : ''} Mb/s`;
     badge.className = `rrn-badge${!connected || (r && differs(r)) || slow ? ' warn' : ''}`;
-    const c = current();
     panel.replaceChildren(
       el('b', {}, 'Connection to the server'),
       el('p', {}, last ? `${last.mbps.toFixed(1)} Mbit/s download${last.up ? ` · ${last.up.toFixed(1)} Mbit/s upload` : ''} · ${Math.round(last.rtt)} ms ping` : 'Measuring…'),

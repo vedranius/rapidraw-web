@@ -31,6 +31,7 @@ import {
 } from './ItemSections';
 import { StabilizeSection, TrackingSection } from './MotionSections';
 import KeyframeSection from './KeyframeSection';
+import { useInspectorReveal } from './InspectorControls';
 import TimelapseSection from './TimelapseSection';
 import AudioSections from './AudioSections';
 import { KenBurnsSection, SelectionInspector } from './MontageSections';
@@ -38,7 +39,7 @@ import { proxyLabel } from '../mediaPool/proxyStatus';
 import { PanelNotice } from '../LookPanelFrame';
 import { ItemChip } from '../ItemChip';
 import { itemIcon, lookItemName } from '../../../utils/video/items';
-import CaptionInspector from '../CaptionInspector';
+import CaptionInspector, { CaptionSelectionInspector } from '../CaptionInspector';
 
 type ClipView = 'video' | 'audio';
 
@@ -90,6 +91,11 @@ function ClipInspector({
     setView(next);
   };
 
+  const reveal = useInspectorReveal();
+  useEffect(() => {
+    if (reveal && view === 'audio') changeView('video');
+  }, [reveal]);
+
   return (
     <>
       {hasAudio && (
@@ -103,7 +109,7 @@ function ClipInspector({
         />
       )}
       {hasAudio && view === 'audio' ? (
-        <AudioSections item={item} canDetach />
+        <AudioSections item={item} info={info} path={media?.kind === 'video' ? media.path : null} canDetach />
       ) : (
         <>
           <KeyframeSection item={item} project={project} />
@@ -161,10 +167,13 @@ function SolidInspector({ item, project }: { item: SolidItem; project: VideoProj
 }
 
 function AudioInspector({ item, project }: { item: AudioItem; project: VideoProject }) {
+  const media = mediaOf(project, item.media);
+  const info = useMediaInfo(media?.path ?? null);
+  const separable = media?.kind === 'video' || media?.kind === 'audio';
   return (
     <>
       <KeyframeSection item={item} project={project} />
-      <AudioSections item={item} canDetach={false} />
+      <AudioSections item={item} info={info} path={separable ? media.path : null} canDetach={false} />
       <SpeedSection item={item} />
       <FadeSection item={item} fps={project.settings.fps} />
     </>
@@ -228,7 +237,7 @@ export default function InspectorPanel() {
                 chip: (
                   <ItemChip icon={Captions} label={t('video.inspector.captionCount', { count: captions.length })} />
                 ),
-                body: null,
+                body: <CaptionSelectionInspector ids={captions.map(({ id }) => id)} />,
               }
             : null;
 

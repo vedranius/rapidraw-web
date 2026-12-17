@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useShallow } from 'zustand/react/shallow';
@@ -11,6 +11,7 @@ import PanelSection from '../../ui/PanelSection';
 import SegmentedControl from '../../ui/SegmentedControl';
 import Text from '../../ui/Text';
 import ValidatedNumberInput from '../../ui/ValidatedNumberInput';
+import ExportPresetsList from './ExportPresetsList';
 import { useParsedTextField } from '../../ui/ColorField';
 import { IconToggle } from '../../video/inspector/InspectorControls';
 import { TextColors, TextVariants } from '../../../types/typography';
@@ -18,14 +19,24 @@ import { Invokes } from '../../../types/invokes';
 import { editProject, ensureMedia, fileStem, isPlaceholderPath, useVideoStore } from '../../../store/useVideoStore';
 import { withCanvasSize } from '../../../store/videoReframe';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { DynamicRange, RateControl, VideoExportPreset, VideoResolution } from '../../../types/video';
+import { croppedImageSize, useEditorStore } from '../../../store/useEditorStore';
+import {
+  CustomVideoExportPreset,
+  DynamicRange,
+  Interpolation,
+  RateControl,
+  VideoExportPreset,
+  VideoResolution,
+} from '../../../types/video';
 import {
   AUDIO_BITRATES,
   AUDIO_CODECS,
   DYNAMIC_RANGES,
   LOUDNESS_TARGETS,
+  formatLufs,
   MAX_BITRATE_MBPS,
   MAX_EXPORT_SIZE,
+  MAX_H264_SIZE,
   MIN_EXPORT_SIZE,
   ORIGINAL_FRAME_RATE,
   VIDEO_CODECS,
@@ -36,9 +47,11 @@ import {
   VideoExportTarget,
   VideoOutputOptions,
   applyVideoExportPreset,
+  applyVideoExportSettings,
   audioBitsPerSecond,
   cancelVideoExport,
   changeVideoExport,
+  exceedsCodecSize,
   exportFrameRate,
   exportProjectVideo,
   exportVideos,
@@ -48,19 +61,24 @@ import {
   presetOf,
   rememberVideoExportSettings,
   restoreVideoExportSettings,
+  saveVideoExportPresets,
+  setVideoExportInterpolation,
   supportsBitrate,
   supportsHdr,
   useVideoExportStore,
   videoBitsPerSecond,
+  videoOutputOf,
 } from '../../../store/videoExport';
 import {
   allItems,
   canvasSize,
+  clipSettingsOf,
   even,
   fileName,
   mediaPathOf,
   sameRatio,
   sequenceDuration,
+  trimRange,
 } from '../../../utils/video/model';
 import {
   FRAME_RATES,
@@ -71,12 +89,12 @@ import {
   secondsToTicks,
   ticksToSeconds,
 } from '../../../utils/video/time';
+import { framesMissing, interpolationOptions, missingFrames } from '../../../utils/video/interpolation';
 import { formatBytes } from '../../../utils/formatBytes';
 
 interface VideoExportSectionProps {
   target: VideoExportTarget;
   output: VideoOutputOptions;
-  onExportStarted(folder: string | null): void;
   notice?: ReactNode;
   children?: ReactNode;
 }
@@ -109,13 +127,7 @@ function FieldLabel({ children }: { children: string }) {
   );
 }
 
-export default function VideoExportSection({
-  target,
-  output,
-  onExportStarted,
-  notice,
-  children,
-}: VideoExportSectionProps) {
+export default function VideoExportSection({ target, output, notice, children }: VideoExportSectionProps) {
   const { t } = useTranslation();
   const settings = useVideoExportStore(
     useShallow((state) => ({
@@ -130,6 +142,7 @@ export default function VideoExportSection({
       height: state.height,
       lockAspect: state.lockAspect,
       frameRate: state.frameRate,
+      interpolation: state.interpolation,
       audioCodec: state.audioCodec,
       audioBitrate: state.audioBitrate,
       dynamicRange: state.dynamicRange,
@@ -152,13 +165,20 @@ export default function VideoExportSection({
     })),
   );
   const { preset, codec, container, rateControl, quality, resolution, lockAspect, frameRate, audioCodec } = settings;
-  const savedSettings = useSettingsStore((state) => state.appSettings?.videoExport);
+  const outputSettings = useVideoExportStore(useShallow(videoOutputOf));
+  const customPresets = useSettingsStore((state) => state.appSettings?.videoExportPresets);
+  const settingsLoaded = useSettingsStore((state) => state.appSettings !== null);
   const project = useVideoStore((state) => (target.kind === 'project' ? state.project : null));
   const sourcePaths = useMemo(
     () => (target.kind === 'project' ? (project?.media.map((media) => media.path) ?? []) : target.paths),
     [target, project?.media],
   );
   const hasHdrSource = useVideoStore((state) => sourcePaths.some((path) => state.media[path]?.hdr));
+  const editedLook = useEditorStore((state) =>
+    target.kind === 'videos' && target.paths.length === 1 && state.selectedImage?.path === target.paths[0]
+      ? state.adjustments
+      : null,
+  );
   const source = useVideoStore(
     useShallow((state): SourceSummary | null => {
       if (target.kind === 'project') {
@@ -179,6 +199,18 @@ export default function VideoExportSection({
       const infos = target.paths.map((path) => state.media[path]);
       const first = infos[0];
       if (!first || first.width <= 0) return null;
+      if (editedLook) {
+        const frame = croppedImageSize(first, editedLook.orientationSteps, editedLook.crop) ?? first;
+        const clip = clipSettingsOf(editedLook.video);
+        const [start, end] = trimRange(clip, secondsToTicks(first.duration));
+        return {
+          width: frame.width,
+          height: frame.height,
+          fps: first.fps,
+          seconds: ticksToSeconds(end - start),
+          hasAudio: first.hasAudio && !clip.muted,
+        };
+      }
       return {
         width: first.width,
         height: first.height,
@@ -190,7 +222,7 @@ export default function VideoExportSection({
   );
 
   useEffect(() => loadVideoEncoders(), []);
-  useEffect(() => restoreVideoExportSettings(savedSettings), [savedSettings]);
+  useLayoutEffect(() => restoreVideoExportSettings(useSettingsStore.getState().appSettings), [settingsLoaded]);
   useEffect(() => {
     const local = sourcePaths.filter((path) => !isPlaceholderPath(path));
     if (local.length > 0) void ensureMedia(local);
@@ -237,6 +269,25 @@ export default function VideoExportSection({
     : maxFps && sourceFps > maxFps
       ? sourceFps / Math.ceil(sourceFps / maxFps)
       : sourceFps;
+  const interpolates = useVideoStore((state) =>
+    target.kind === 'project'
+      ? !!project &&
+        allItems(project).some(
+          (item) =>
+            item.type === 'clip' &&
+            missingFrames(item, state.media[mediaPathOf(project, item) ?? '']?.fps ?? 0, outputFps),
+        )
+      : !!explicitRate && target.paths.some((path) => framesMissing(state.media[path]?.fps ?? 0, outputFps)),
+  );
+  const interpolation =
+    target.kind === 'project' ? (project?.settings.interpolation ?? 'none') : settings.interpolation;
+  const changeInterpolation = (next: Interpolation) =>
+    target.kind === 'project'
+      ? editProject((edited) => ({
+          ...edited,
+          settings: { ...edited.settings, interpolation: next === 'none' ? undefined : next },
+        }))
+      : setVideoExportInterpolation(next);
   const bitrateSupported = supportsBitrate(codec);
   const usesBitrate = bitrateSupported && rateControl === 'bitrate';
   const estimatedBytes =
@@ -253,7 +304,7 @@ export default function VideoExportSection({
     (target.kind === 'videos' ? count > 0 : (project ? sequenceDuration(project) : 0) > 0) &&
     (resolution !== 'custom' || (widthField.parsed !== null && heightField.parsed !== null)) &&
     (!usesBitrate || bitrateField.parsed !== null);
-  const itemProgress = frames > 0 ? Math.min(1, frame / frames) : 0;
+  const itemProgress = frames > 0 && stage !== 'waiting' ? Math.min(1, frame / frames) : 0;
   const overallProgress = total > 0 ? (current + itemProgress) / total : 0;
   const percent = Math.round(itemProgress * 100);
 
@@ -282,8 +333,7 @@ export default function VideoExportSection({
     const started =
       target.kind === 'project' ? await exportProjectVideo(output) : await exportVideos(target.paths, output);
     if (!started) return;
-    onExportStarted(started.folder);
-    rememberVideoExportSettings();
+    rememberVideoExportSettings(started.folder);
   };
 
   const summaryTitle =
@@ -329,9 +379,12 @@ export default function VideoExportSection({
         )}
 
         <PanelSection title={t('video.export.sections.preset')}>
-          <Dropdown<VideoExportPreset>
-            className="w-full"
-            options={[
+          <ExportPresetsList<CustomVideoExportPreset, VideoExportPreset>
+            presets={customPresets ?? []}
+            currentSettings={{ ...settings, ...outputSettings }}
+            onApplyPreset={applyVideoExportSettings}
+            onPresetsChange={saveVideoExportPresets}
+            builtIns={[
               { value: 'custom', label: t('video.export.preset.custom') },
               ...VIDEO_EXPORT_PRESETS.map((entry) => ({
                 value: entry.id,
@@ -339,9 +392,9 @@ export default function VideoExportSection({
                 disabled: !codecAvailable(entry.settings.codec),
               })),
             ]}
-            value={preset}
+            builtIn={preset}
+            onApplyBuiltIn={applyVideoExportPreset}
             disabled={busy}
-            onChange={applyVideoExportPreset}
           />
           {presetSpec && (
             <Text variant={TextVariants.small}>
@@ -447,12 +500,15 @@ export default function VideoExportSection({
         </PanelSection>
 
         <PanelSection title={t('video.export.sections.resolution')}>
-          <SegmentedControl
+          <Dropdown<VideoResolution>
+            className="w-full"
             options={VIDEO_RESOLUTIONS.map((id) => ({
-              id,
+              value: id,
               label:
                 id === 'original'
-                  ? t('video.export.original')
+                  ? source && count === 1
+                    ? t('video.export.originalSize', { width: even(source.width), height: even(source.height) })
+                    : t('video.export.original')
                   : id === 'custom'
                     ? t('video.export.preset.custom')
                     : `${id}p`,
@@ -486,6 +542,9 @@ export default function VideoExportSection({
               />
             </div>
           )}
+          {source && exceedsCodecSize(source.width, source.height, settings) && (
+            <Text variant={TextVariants.small}>{t('video.export.h264Limit', { size: MAX_H264_SIZE })}</Text>
+          )}
         </PanelSection>
 
         <PanelSection title={t('video.export.sections.frameRate')}>
@@ -508,6 +567,17 @@ export default function VideoExportSection({
             disabled={busy}
             onChange={(value) => changeVideoExport({ frameRate: value })}
           />
+          {interpolates && (
+            <div>
+              <FieldLabel>{t('video.inspector.frameInterpolation')}</FieldLabel>
+              <SegmentedControl<Interpolation>
+                options={interpolationOptions(t)}
+                value={interpolation}
+                disabled={busy}
+                onChange={changeInterpolation}
+              />
+            </div>
+          )}
         </PanelSection>
 
         {project?.range && target.kind === 'project' && (
@@ -580,7 +650,7 @@ export default function VideoExportSection({
           <SegmentedControl
             options={LOUDNESS_TARGETS.map((entry) => ({
               id: entry.id,
-              label: entry.lufs === null ? t('video.export.loudness.off') : `−${Math.abs(entry.lufs)} LUFS`,
+              label: entry.lufs === null ? t('video.export.loudness.off') : formatLufs(entry.lufs),
               tooltip: t(`video.export.loudnessHint.${entry.id}`),
             }))}
             value={settings.loudness}
@@ -636,6 +706,11 @@ export default function VideoExportSection({
               : t('export.status.estimatedSize', { size: formatBytes(estimatedBytes, t) })}
           </Text>
         )}
+        {busy && stage === 'waiting' && (
+          <Text as="div" variant={TextVariants.small} color={TextColors.secondary} className="text-center">
+            {t('video.export.waiting', { count: frame })}
+          </Text>
+        )}
         <ExportButton
           status={status}
           progress={busy ? overallProgress : null}
@@ -643,13 +718,15 @@ export default function VideoExportSection({
           icon={Clapperboard}
           label={count > 1 ? t('video.export.buttonMultiple', { count }) : t('video.export.button')}
           progressLabel={
-            stage === 'measuring'
-              ? t('video.export.measuring', { percent })
-              : stage === 'uploading'
-                ? t('video.export.uploading', { percent })
-                : total > 1
-                  ? t('video.export.progressBatch', { current: current + 1, total, percent })
-                  : t('video.export.progress', { percent })
+            stage === 'analyzing'
+              ? t('video.motion.analyzing', { percent })
+              : stage === 'measuring'
+                ? t('video.export.measuring', { percent })
+                : stage === 'uploading'
+                  ? t('video.export.uploading', { percent })
+                  : total > 1
+                    ? t('video.export.progressBatch', { current: current + 1, total, percent })
+                    : t('video.export.progress', { percent })
           }
           onExport={() => void handleExport()}
           onCancel={cancelVideoExport}

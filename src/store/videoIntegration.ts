@@ -2,24 +2,27 @@ import { useEffect, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useShallow } from 'zustand/react/shallow';
 import { useTranslation } from 'react-i18next';
-import i18n from 'i18next';
+import i18n, { type TFunction } from 'i18next';
 import { ListPlus } from 'lucide-react';
 import type { Active } from '@dnd-kit/core';
 import { draggedPaths } from '../components/video/timeline/drop';
 import { flagMedia, rateMedia, toggleMediaFlag } from '../components/video/mediaPool/poolMetadata';
-import { selectedMediaPaths } from '../components/video/mediaPool/poolView';
+import { escapePoolSelection, selectedMediaPaths } from '../components/video/mediaPool/poolView';
 import { ImageFlag } from '../types/library';
-import { SelectedImage } from '../types/editor';
+import { HistoryStep, SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
 import { Mask, MaskType } from '../types/masks';
 import { OPTION_SEPARATOR, Option, Panel } from '../types/ui';
 import { Adjustments, MaskContainer } from '../utils/adjustments';
 import { KEYBIND_DEFINITIONS, comboMapFor } from '../utils/keyboardUtils';
-import { StampContainer, Trackable, VIDEO_AI_MASKS } from '../utils/video/maskTracking';
-import { fileName, locateItem, mediaOf } from '../utils/video/model';
+import { StampContainer, Trackable, meanColor, withoutCutout } from '../utils/video/maskTracking';
+import { samplePreviewArea } from '../utils/backendPayload';
+import { libraryTimeline, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
+import { fileName, locateItem, mediaOf, sequenceDuration } from '../utils/video/model';
 import { lookItemName } from '../utils/video/items';
-import { fpsLabel, roundFps } from '../utils/video/time';
-import { useEditorStore } from './useEditorStore';
+import { formatTimecode, fpsLabel, rateFromNumber, roundFps, sameRate } from '../utils/video/time';
+import type { VideoFacts } from '../utils/exif';
+import { debouncedSetHistory, historyTimeline, useEditorStore } from './useEditorStore';
 import { useLibraryStore } from './useLibraryStore';
 import { isPanelVisible, useUIStore, type UIState } from './useUIStore';
 import {
@@ -28,10 +31,12 @@ import {
   cancelPendingOpen,
   closeVideoSession,
   currentProjectPath,
+  editProject,
   leaveProjectForLibrary,
   fileStem,
   getVideo,
   goToProjectHistory,
+  historySteps,
   isAudioPath,
   isMediaCandidate,
   isProjectPath,
@@ -64,13 +69,12 @@ import { isVideoShortcut, videoShortcutLive } from './videoShortcuts';
 export {
   addToProjectFile,
   canOpenInEditor,
-  createEmptyVideoProject,
   editorFramePending,
   folderOf,
+  followProjectCopy,
   followProjectDelete,
   followProjectMove,
   followProjectRename,
-  isMediaCandidate,
   isProjectPath,
   isVideoPath,
   openProjectFile,
@@ -82,7 +86,14 @@ export {
   useRecentProjects,
   useVideoAvailable,
 } from './useVideoStore';
-export { displayContent, isProgramView, programCanvas, shownContent, useProgramCanvas } from './videoView';
+export {
+  displayContent,
+  isProgramView,
+  programCanvas,
+  shownContent,
+  useCutoutView,
+  useProgramCanvas,
+} from './videoView';
 export { videoShortcutMatcher } from './videoShortcuts';
 export { clearPresetSource, usePresetSource } from './videoPresets';
 export { restoreAfterCacheClear } from './videoMotion';
@@ -92,11 +103,9 @@ export { CLIP_MAPS, dismissClipMaps, prepareClipMaps, useClipMaps, useVideoFrame
 export type { ClipMaps, MapKind, VideoFrame } from './videoMaps';
 export type { VideoCachePart } from './videoMotion';
 export { openTimelapseDialog, timelapsePhotos } from './videoTimelapse';
-export { DEFAULT_SHUTTER } from '../utils/video/shutter';
-export { confirmProjectLeave } from './useVideoStore';
+export { clearProjectHistory, confirmProjectLeave } from './useVideoStore';
 export { pause as pausePlayback } from './videoPlayback';
 export { default as TimelapseModal } from '../components/video/TimelapseModal';
-export { default as MediaSkim } from '../components/video/mediaPool/MediaSkim';
 export { default as ProjectThumbnails } from '../components/video/mediaPool/ProjectThumbnails';
 export { default as FileDropTarget } from '../components/video/FileDropTarget';
 export { BIN_DRAG } from '../components/video/mediaPool/poolDrag';
@@ -121,6 +130,15 @@ export const videoKind = () => kindOf(getVideo());
 export const useVideoKind = () => useVideoStore(kindOf);
 
 export const isPhotoFile = (path: string) => !isProjectPath(path) && !isVideoPath(path) && !isAudioPath(path);
+
+export const editLabel = (t: TFunction, path: string) =>
+  t(
+    isProjectPath(path)
+      ? 'contextMenus.thumbnail.openVideoProject'
+      : isVideoPath(path)
+        ? 'contextMenus.videos.edit'
+        : 'contextMenus.editor.editImage',
+  );
 
 const CODEC_NAMES: Record<string, string> = { h264: 'H.264', hevc: 'HEVC', prores: 'ProRes' };
 
@@ -182,6 +200,8 @@ export const isVideoPlaying = () => getVideo().isPlaying;
 
 export const useVideoPlaying = () => useVideoStore((state) => state.isPlaying);
 
+export const useInstalledFrame = () => useVideoStore((state) => (state.session ? state.installedFrame : null));
+
 interface HistoryFlags {
   canUndo: boolean;
   canRedo: boolean;
@@ -190,28 +210,83 @@ interface HistoryFlags {
 const projectHistory = (state: VideoState): HistoryFlags | null =>
   state.session?.kind === 'project' ? { canUndo: state.past.length > 0, canRedo: state.future.length > 0 } : null;
 
-const photoHistory = (state: EditorState, includePending: boolean) => ({
-  canUndo: state.historyIndex > 0 || (includePending && state.adjustments !== state.history[state.historyIndex]),
-  canRedo: state.historyIndex < state.history.length - 1,
-});
+interface Timeline {
+  current: number | null;
+  next: number | null;
+  newest: number;
+}
 
-const editHistoryOf = (project: HistoryFlags | null, photo: HistoryFlags) => {
-  const { undo, redo } = useEditorStore.getState();
-  return project ? { ...project, undo: undoProject, redo: redoProject } : { ...photo, undo, redo };
+const undoSide = (edits: Timeline, changes: Timeline) => {
+  if (changes.current !== null && (edits.current === null || changes.current >= edits.current)) return 'library';
+  return edits.current !== null ? 'editor' : null;
 };
 
-export const editHistory = () =>
-  editHistoryOf(projectHistory(getVideo()), photoHistory(useEditorStore.getState(), true));
+const redoSide = (edits: Timeline, changes: Timeline) => {
+  const edit = edits.next !== null && edits.next >= changes.newest ? edits.next : null;
+  const change = changes.next !== null && changes.next >= edits.newest ? changes.next : null;
+  if (change !== null && (edit === null || change > edit)) return 'library';
+  return edit !== null ? 'editor' : null;
+};
+
+const timelines = () =>
+  [historyTimeline(useEditorStore.getState()), libraryTimeline(useLibraryHistory.getState(), true)] as const;
+
+const undoPhoto = () => {
+  debouncedSetHistory.flush();
+  const side = undoSide(...timelines());
+  if (side === 'editor') useEditorStore.getState().undo();
+  else if (side === 'library') void undoLibraryChange();
+};
+
+const redoPhoto = () => {
+  debouncedSetHistory.flush();
+  const side = redoSide(...timelines());
+  if (side === 'editor') useEditorStore.getState().redo();
+  else if (side === 'library') void redoLibraryChange();
+};
+
+const photoHistory = (edits: Timeline, changes: Timeline, pending: boolean) => ({
+  canUndo: pending || undoSide(edits, changes) !== null,
+  canRedo: redoSide(edits, changes) !== null,
+  undo: undoPhoto,
+  redo: redoPhoto,
+});
+
+const projectEditHistory = (project: HistoryFlags) => ({ ...project, undo: undoProject, redo: redoProject });
+
+export const photoEditHistory = () => {
+  const { adjustments, history, historyIndex } = useEditorStore.getState();
+  return photoHistory(...timelines(), adjustments !== history[historyIndex]);
+};
+
+export const editHistory = () => {
+  const project = projectHistory(getVideo());
+  return project ? projectEditHistory(project) : photoEditHistory();
+};
 
 export const useEditHistory = () => {
   const project = useVideoStore(useShallow(projectHistory));
-  const photo = useEditorStore(useShallow((state: EditorState) => photoHistory(state, false)));
-  return editHistoryOf(project, photo);
+  const edits = useEditorStore(useShallow(historyTimeline));
+  const changes = useLibraryHistory(useShallow((state) => libraryTimeline(state, true)));
+  return project ? projectEditHistory(project) : photoHistory(edits, changes, false);
+};
+
+export const useHasHistory = () => {
+  const photo = useEditorStore((state) => state.historyLabels.length > 1);
+  const project = useVideoStore((state) =>
+    state.session?.kind === 'project' ? state.past.length + state.future.length > 0 : null,
+  );
+  return project ?? photo;
 };
 
 export const useHistoryList = (open: boolean) => {
   const photo = useEditorStore(
-    useShallow((state) => ({ labels: state.historyLabels, index: state.historyIndex, goTo: state.goToHistoryIndex })),
+    useShallow((state) => ({
+      labels: state.historyLabels,
+      steps: state.historySteps,
+      index: state.historyIndex,
+      goTo: state.goToHistoryIndex,
+    })),
   );
   const project = useVideoStore(
     useShallow((state) =>
@@ -220,10 +295,11 @@ export const useHistoryList = (open: boolean) => {
   );
   return useMemo(() => {
     if (!project) return photo;
-    const { past, future } = project;
+    const steps = historySteps(project);
     return {
-      labels: ['', ...past.map((step) => step.label), ...[...future].reverse().map((step) => step.label)],
-      index: past.length,
+      labels: ['', ...steps.map((step) => step.label)],
+      steps: [{}, ...steps.map((step): HistoryStep => ({ time: step.at }))],
+      index: project.past.length,
       goTo: goToProjectHistory,
     };
   }, [photo, project]);
@@ -257,7 +333,9 @@ const PROJECT_BLOCKED_ACTIONS = new Set([
   'delete_rejected',
   'copy_adjustments',
   'paste_adjustments',
-  ...KEYBIND_DEFINITIONS.filter((def) => def.action.startsWith('color_label_')).map((def) => def.action),
+  ...KEYBIND_DEFINITIONS.filter(
+    (def) => def.action.startsWith('color_label_') || def.action.startsWith('keyword_set_'),
+  ).map((def) => def.action),
 ]);
 
 export const projectMediaRating = () => {
@@ -268,6 +346,14 @@ export const projectMediaRating = () => {
     toggleFlag: (flag: ImageFlag) => toggleMediaFlag(paths, flag),
     setFlag: (flag: ImageFlag | null) => flagMedia(paths, flag),
   };
+};
+
+export const forgetCameraLut = (path: string) => {
+  if (!getVideo().project?.media.some((media) => media.lut === path)) return;
+  editProject((project) => ({
+    ...project,
+    media: project.media.map((media) => (media.lut === path ? { ...media, lut: null } : media)),
+  }));
 };
 
 export const blocksPhotoAction = (action: string) => inProjectEditor() && PROJECT_BLOCKED_ACTIONS.has(action);
@@ -311,6 +397,7 @@ export const shortcutReach = (
 export const videoEscape = () => {
   const { selection, project } = getVideo();
   if (videoKind() !== 'project') return false;
+  if (escapePoolSelection()) return true;
   if (!inProjectEditor()) returnToProject();
   else if (selection.length > 0) setVideo({ selection: [] });
   else if (project?.open?.length) leaveNested();
@@ -440,16 +527,15 @@ export const dropOnProject = (active: Pick<Active, 'id' | 'data'>, path: string)
 
 const FRAME_BOUND_MASKS: Array<Mask> = [Mask.MatchBrush];
 const FRAME_PICKED_MASKS: Array<Mask> = [Mask.Color, Mask.Luminance];
-const VIDEO_MASK_AI: Array<Mask> = [...VIDEO_AI_MASKS, Mask.AiDepth];
 
 export const useMaskTypes = (ai: Array<MaskType>, basic: Array<MaskType>, range: Array<MaskType>) => {
   const kind = useVideoKind();
-  const isAdjustmentLayer = useLookTargetType() === 'adjustment';
+  const isAdjustmentLayer = useAdjustmentLayerTarget();
+  const still = useStillTarget();
   if (kind === 'none') return { ai, basic, range };
-  const hidden = isAdjustmentLayer ? [...FRAME_BOUND_MASKS, ...FRAME_PICKED_MASKS] : FRAME_BOUND_MASKS;
-  const shown = (types: Array<MaskType>) => types.filter((maskType) => !hidden.includes(maskType.type));
+  const shown = (types: Array<MaskType>) => types.filter((maskType) => !FRAME_BOUND_MASKS.includes(maskType.type));
   return {
-    ai: isAdjustmentLayer ? [] : ai.filter((maskType) => VIDEO_MASK_AI.includes(maskType.type)),
+    ai: still && !isAdjustmentLayer ? ai : [],
     basic: shown(basic),
     range: shown(range),
   };
@@ -463,6 +549,11 @@ export const sampleMaskReference = (adjustments: Adjustments, x: number, y: numb
         x,
         y,
       }).catch(() => null);
+
+export const sampleKeyColor = (adjustments: Adjustments, x: number, y: number, radius: number) =>
+  samplePreviewArea(withoutCutout(adjustments), x, y, radius, false)
+    .then(meanColor)
+    .catch(() => null);
 
 type FrameFollower = Pick<Trackable, 'subMasks' | 'track'> & Pick<StampContainer, 'sourceTrack'>;
 
@@ -486,19 +577,27 @@ export const useFollowEpoch = () => useVideoMotion((state) => state.followEpoch)
 
 export const useMaskCutout = () => {
   const kind = useVideoKind();
-  const isAdjustmentLayer = useLookTargetType() === 'adjustment';
+  const isAdjustmentLayer = useAdjustmentLayerTarget();
   return kind === 'project' && !isAdjustmentLayer;
 };
 
 export type ShutterScope = 'footage' | 'animation' | 'both';
 
+const editorClipKind = ({ session, project, editorItemId }: VideoState) => {
+  const item = session && project ? locateItem(project, editorItemId)?.item : null;
+  return project && item?.type === 'clip' ? (mediaOf(project, item.media)?.kind ?? null) : undefined;
+};
+
+export const useAdjustmentLayerTarget = () => useLookTargetType() === 'adjustment';
+
+export const useStillTarget = () => useVideoStore((state) => editorClipKind(state) === 'image');
+
 export const useShutterScope = () =>
   useVideoStore((state): ShutterScope | null => {
-    const { session, project, editorItemId } = state;
-    if (session?.kind === 'clip') return isVideoPath(session.path) ? 'footage' : null;
-    const item = session && project ? locateItem(project, editorItemId)?.item : null;
-    if (!project || item?.type !== 'clip') return null;
-    return mediaOf(project, item.media)?.kind === 'video' ? 'both' : 'animation';
+    if (state.session?.kind === 'clip') return isVideoPath(state.session.path) ? 'footage' : null;
+    const kind = editorClipKind(state);
+    if (kind === undefined) return null;
+    return kind === 'video' ? 'both' : 'animation';
   });
 
 export type { VideoTask };
@@ -557,26 +656,49 @@ export const useViewerHeader = (baseName: string, image: { width: number; height
   const header = useVideoStore(
     useShallow((state) => {
       if (state.session?.kind !== 'project' || !state.project)
-        return { title: baseName, fps: null, clipFps: null, draft: false };
+        return {
+          title: baseName,
+          rate: null,
+          duration: 0,
+          item: false,
+          clipWidth: 0,
+          clipHeight: 0,
+          clipFps: null,
+          draft: false,
+        };
       const item = locateItem(state.project, state.editorItemId)?.item;
       const media = item && 'media' in item ? mediaOf(state.project, item.media) : null;
       const info = media ? state.media[media.path] : undefined;
       return {
-        title: [state.project.name, item && lookItemName(state.project, item, t)].filter(Boolean).join(' · '),
-        fps: fpsLabel(state.project.settings.fps),
-        clipFps: info && !info.isStill && info.fps > 0 ? roundFps(info.fps) : null,
+        title: (item && lookItemName(state.project, item, t)) || state.project.name,
+        rate: state.project.settings.fps,
+        duration: sequenceDuration(state.project),
+        item: !!item,
+        clipWidth: info?.width ?? 0,
+        clipHeight: info?.height ?? 0,
+        clipFps: info && !info.isStill && info.fps > 0 ? info.fps : null,
         draft: state.session.draft,
       };
     }),
   );
   const projectPanelShown = useUIStore((state) => isPanelVisible(state, Panel.MediaPool));
-  const size = canvas ?? (image.width > 0 && image.height > 0 ? image : null);
-  const fps = canvas ? header.fps : header.clipFps;
-  const details = size ? [`${size.width} × ${size.height}`, ...(fps ? [`${fps} fps`] : [])] : [];
+  const { rate, duration, clipFps } = header;
+  const clip =
+    header.clipWidth > 0 && header.clipHeight > 0 ? { width: header.clipWidth, height: header.clipHeight } : null;
+  const size = rate ? (header.item ? clip : canvas) : (canvas ?? (image.width > 0 && image.height > 0 ? image : null));
+  const projectFacts = useMemo<Partial<VideoFacts> | null>(
+    () => rate && { duration: formatTimecode(duration, rate), frameRate: `${fpsLabel(rate)} fps` },
+    [rate, duration],
+  );
+  const clipRate = clipFps ? rateFromNumber(clipFps) : null;
+  const fpsMismatch =
+    rate && clipRate && !sameRate(clipRate, rate) ? { clip: fpsLabel(clipRate), project: fpsLabel(rate) } : null;
   return {
     title: header.title,
-    details,
-    inProject: header.fps !== null,
+    resolution: size ? `${size.width} × ${size.height}` : null,
+    inProject: rate !== null,
     unsaved: header.draft && !projectPanelShown,
+    projectFacts,
+    fpsMismatch,
   };
 };

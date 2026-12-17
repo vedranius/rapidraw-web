@@ -250,6 +250,7 @@ pub fn analyze_thumbnail_cached(path: &Path, iso: Option<u32>) -> Option<Arc<Pho
 
 /// Wide "usable exposure" quality: a dark concert frame is fine, a frame with
 /// crushed shadows or blown highlights is not. 0..1, higher is better.
+#[allow(dead_code)] // kept for the MCP analysis; culling moved to upstream's face-aware scoring
 pub fn exposure_quality(stats: &PhotoStats) -> f64 {
     let median = stats.luma_median;
     let under = if median < 0.12 {
@@ -271,6 +272,7 @@ pub fn exposure_quality(stats: &PhotoStats) -> f64 {
 
 /// Colour quality used by culling. Rewards images that carry real colour while
 /// staying kind to intentionally monochrome or moody frames.
+#[allow(dead_code)] // kept for the MCP analysis; culling moved to upstream's face-aware scoring
 pub fn color_quality(stats: &PhotoStats) -> f64 {
     let richness = stats.colorfulness.clamp(0.0, 1.0);
     let balance = 1.0 - ((stats.saturation - 0.35).abs() / 0.65).min(1.0) * 0.5;
@@ -278,6 +280,7 @@ pub fn color_quality(stats: &PhotoStats) -> f64 {
 }
 
 /// Mild quality penalty for very high ISO frames (noise eats detail).
+#[allow(dead_code)] // kept for the MCP analysis; culling moved to upstream's face-aware scoring
 pub fn noise_penalty(stats: &PhotoStats) -> f64 {
     match stats.iso.unwrap_or(0) {
         iso if iso >= 12800 => 0.18,

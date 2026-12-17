@@ -14,6 +14,7 @@ pub mod ffmpeg;
 pub mod frames;
 pub mod geometry;
 pub mod gpu;
+pub mod history;
 pub mod jobs;
 pub mod libav;
 pub mod loudness;
@@ -28,6 +29,7 @@ pub mod retime;
 pub mod reverse;
 pub mod revisions;
 pub mod scopes;
+pub mod separation;
 pub mod speech;
 pub mod stabilization;
 pub mod timelapse;
@@ -87,8 +89,12 @@ pub fn warm_up() {
     });
 }
 
+pub fn is_busy() -> bool {
+    BUSY.load(Ordering::SeqCst) > 0
+}
+
 pub fn wait_while_busy() {
-    while BUSY.load(Ordering::SeqCst) > 0 {
+    while is_busy() {
         std::thread::sleep(BUSY_POLL);
     }
 }
@@ -116,9 +122,13 @@ fn poster_time(info: &ffmpeg::MediaInfo) -> f64 {
     (info.duration * 0.1).min(POSTER_MAX_SECONDS)
 }
 
-pub fn poster_frame(path: &Path) -> Result<DynamicImage, String> {
+pub fn poster_frame(path: &Path, chosen: Option<f64>) -> Result<DynamicImage, String> {
     let info = ffmpeg::probe(path)?;
-    frames::decode_poster(path, &info, poster_time(&info), None).map(Arc::unwrap_or_clone)
+    match chosen.filter(|time| time.is_finite() && *time >= 0.0 && *time < info.duration) {
+        Some(time) => frames::decode_frame(path, &info, time, None),
+        None => frames::decode_poster(path, &info, poster_time(&info), None),
+    }
+    .map(Arc::unwrap_or_clone)
 }
 
 pub fn thumbnail_frame(path: &Path, longest: u32) -> Result<DynamicImage, String> {

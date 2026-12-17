@@ -8,7 +8,7 @@ import i18n from 'i18next';
 import { Invokes } from '../types/invokes';
 import { KnownError, showError } from '../utils/errors';
 import { ImmichMediaRef, ImmichOriginal, immichMediaRefs, isImmichPath, linkImmichMedia } from '../utils/immichApi';
-import { describeProjectChange } from '../utils/video/history';
+import { ProjectChanges, applyProjectChanges, describeProjectChange, projectChanges } from '../utils/video/history';
 import {
   AdjustmentItem,
   AudioItem,
@@ -32,6 +32,7 @@ import type { WhiteBalance } from '../utils/whiteBalance';
 import { adjustmentsFromMetadata } from '../utils/developDefaults';
 import {
   allItems,
+  allTimelines,
   clipSettingsOf,
   createAudioItem,
   createClipItem,
@@ -46,6 +47,7 @@ import {
   mediaDurationTicks,
   mediaKindOf,
   mediaOf,
+  mediaPathOf,
   normalizeProject,
   sequenceDuration,
   settingsFor,
@@ -73,6 +75,7 @@ import {
 } from '../utils/video/edit';
 import { moveMediaToBin } from '../utils/video/bins';
 import { removeCaptions } from '../utils/video/captions';
+import { followFootage } from '../utils/video/captionFollow';
 import { sequenceProject, withRevision } from '../utils/video/revisions';
 import { DEFAULT_FPS, frameTicks, secondsToTicks, snapTicks, ticksToSeconds } from '../utils/video/time';
 import { canvasToolState, debouncedSave, useEditorStore } from './useEditorStore';
@@ -81,10 +84,18 @@ import { computeSortedLibrary } from '../hooks/useSortedLibrary';
 import { useProcessStore } from './useProcessStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
+import { useLutStore } from './useLutStore';
 import { continueAfterSeek, isResumingAfterSeek, pause, prepareAtPlayhead } from './videoPlayback';
 import { prepareTimelapses } from './videoTimelapse';
 import { cancelTranscription } from './videoCaptions';
-import { ensureTitleRasters, isProgramView, requestProgramFrame, showsPresets } from './videoView';
+import {
+  ensureTitleRasters,
+  isProgramView,
+  isTargetAway,
+  lookActivity,
+  requestProgramFrame,
+  showsFramePanels,
+} from './videoView';
 import { releasePreviewUrl } from '../utils/ImageLRUCache';
 
 const MAX_UNDO = 100;
@@ -103,6 +114,15 @@ export type PlaybackQuality = 'auto' | 'full' | 'half' | 'quarter';
 interface ProjectStep {
   project: VideoProject;
   label: string;
+  id: string;
+  at: number;
+}
+
+interface StoredStep {
+  id: string;
+  at: number;
+  label: string;
+  changes?: string;
 }
 
 interface VideoState {
@@ -123,6 +143,7 @@ interface VideoState {
   recordKeyframes: boolean;
   recordFrom: Ticks | null;
   loop: boolean;
+  installedFrame: string | null;
   recentProjects: Array<RecentProject>;
   setVideo: (updater: Partial<VideoState> | ((state: VideoState) => Partial<VideoState>)) => void;
 }
@@ -145,6 +166,7 @@ export const useVideoStore = create<VideoState>((set) => ({
   recordKeyframes: false,
   recordFrom: null,
   loop: true,
+  installedFrame: null,
   recentProjects: [],
   setVideo: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
 }));
@@ -245,7 +267,19 @@ export const canOpenInEditor = (path: string) => hasGpuRenderer() || !isVideoPat
 
 export const videoUnavailable = () => {
   if (hasGpuRenderer()) return false;
-  showError('video.toasts.needsGpuRenderer', null);
+  useUIStore.getState().setUI({
+    confirmModalState: {
+      isOpen: true,
+      title: i18n.t('video.gpuRenderer.title'),
+      message: i18n.t('video.gpuRenderer.message', {
+        setting: i18n.t('settings.processing.wgpu'),
+        settings: i18n.t('settings.title'),
+        category: i18n.t('settings.categories.processing'),
+      }),
+      confirmText: i18n.t('video.gpuRenderer.openSettings'),
+      onConfirm: () => useUIStore.getState().setUI({ isSettingsOpen: true, settingsCategory: 'processing' }),
+    },
+  });
   return true;
 };
 
@@ -310,15 +344,108 @@ const writeProject = async (path: string, project: VideoProject) => {
   await invoke(Invokes.VideoProjectSaved, { path });
 };
 
+let savedSteps = new Set<string>();
+let savedHistory = '';
+let historyLoad: Promise<void> = Promise.resolve();
+
+const historyHead = (project: VideoProject) => String(project.modified);
+
+const historyStates = ({ project, past, future }: VideoState) =>
+  project ? [...past.map((step) => step.project), project, ...[...future].reverse().map((step) => step.project)] : [];
+
+export const historySteps = ({ past, future }: Pick<VideoState, 'past' | 'future'>) => [
+  ...past,
+  ...[...future].reverse(),
+];
+
+const saveHistory = () =>
+  historyLoad.then(() => {
+    const video = getVideo();
+    const { project, session, past } = video;
+    if (!project || session?.kind !== 'project' || session.draft) return;
+    const head = historyHead(project);
+    const states = historyStates(video);
+    const steps: Array<StoredStep> = historySteps(video).map(({ id, at, label }, index) => ({
+      id,
+      at,
+      label,
+      ...(savedSteps.has(id) ? {} : { changes: JSON.stringify(projectChanges(states[index], states[index + 1])) }),
+    }));
+    const signature = [session.path, head, past.length, ...steps.map(({ id }) => id)].join('\n');
+    if (signature === savedHistory) return;
+    const saved = savedSteps;
+    const submit = saveSubmit
+      .catch(() => undefined)
+      .then(() =>
+        invoke(Invokes.VideoHistorySave, {
+          projectId: project.id,
+          path: session.path,
+          head,
+          cursor: past.length,
+          steps,
+        }),
+      );
+    saveSubmit = submit;
+    return submit.then(
+      () => {
+        steps.forEach(({ id }) => saved.add(id));
+        if (saved === savedSteps) savedHistory = signature;
+      },
+      (err) => console.error('Failed to save the project history:', err),
+    );
+  });
+
+const restoredHistory = (current: VideoProject, cursor: number, stored: Array<Required<StoredStep>>) => {
+  const changes = stored.map((step) => JSON.parse(step.changes) as ProjectChanges);
+  const states: Array<VideoProject> = [];
+  states[cursor] = current;
+  for (let index = cursor - 1; index >= 0; index -= 1) {
+    states[index] = applyProjectChanges(states[index + 1], changes[index], 0);
+  }
+  for (let index = cursor; index < changes.length; index += 1) {
+    states[index + 1] = applyProjectChanges(states[index], changes[index], 1);
+  }
+  const steps = stored.map(({ id, at, label }, index): ProjectStep => ({
+    id,
+    at,
+    label,
+    project: states[index < cursor ? index : index + 1],
+  }));
+  return { past: steps.slice(0, cursor), future: steps.slice(cursor).reverse() };
+};
+
+const loadHistory = async (session: ProjectSession) => {
+  const loaded = getVideo().project;
+  if (!loaded) return;
+  const stored = await invoke<{ cursor: number; steps: Array<Required<StoredStep>> } | null>(Invokes.VideoHistoryLoad, {
+    projectId: loaded.id,
+    path: session.path,
+    head: historyHead(loaded),
+  });
+  const { session: current, project, past, future } = getVideo();
+  const start = past[0]?.project ?? project;
+  if (!stored || current !== session || !start || historyHead(start) !== historyHead(loaded)) return;
+  const restored = restoredHistory(loaded, stored.cursor, stored.steps);
+  stored.steps.forEach(({ id }) => savedSteps.add(id));
+  setVideo({
+    past: [...restored.past, ...past].slice(-MAX_UNDO),
+    future: past.length > 0 ? future : restored.future,
+  });
+};
+
 const saveProject = debounce(() => {
   const { project, session } = getVideo();
   if (!project || session?.kind !== 'project' || session.draft) return;
-  return writeProject(session.path, project).catch((err) =>
+  const written = writeProject(session.path, project).catch((err) =>
     showError('video.toasts.saveFailed', err, { retry: () => saveProject() }),
   );
+  return Promise.all([written, saveHistory()]);
 }, SAVE_DELAY_MS);
 
-let lastEdit = { key: '', time: 0 };
+const NO_EDIT: { key: string; time: number; drag: number | null } = { key: '', time: 0, drag: null };
+
+let lastEdit = NO_EDIT;
+let dragCount = 0;
 
 export const clampPlayhead = (project: VideoProject, time: Ticks) => {
   const last = Math.max(0, sequenceDuration(project) - frameTicks(project.settings.fps));
@@ -328,12 +455,16 @@ export const clampPlayhead = (project: VideoProject, time: Ticks) => {
 const stepTo = (before: VideoProject, after: VideoProject): ProjectStep => ({
   project: before,
   label: describeProjectChange(before, after, i18n.t),
+  id: crypto.randomUUID(),
+  at: Date.now(),
 });
 
 const recordedPast = (past: Array<ProjectStep>, project: VideoProject, next: VideoProject, mergeKey?: string) => {
   const now = performance.now();
-  const merged = !!mergeKey && lastEdit.key === mergeKey && now - lastEdit.time < MERGE_WINDOW_MS ? past.at(-1) : null;
-  lastEdit = { key: mergeKey ?? '', time: now };
+  const drag = useEditorStore.getState().isSliderDragging ? dragCount : null;
+  const open = drag === null ? now - lastEdit.time < MERGE_WINDOW_MS : lastEdit.drag === drag;
+  const merged = !!mergeKey && lastEdit.key === mergeKey && open ? past.at(-1) : null;
+  lastEdit = { key: mergeKey ?? '', time: now, drag };
   return merged
     ? [...past.slice(0, -1), stepTo(merged.project, next)]
     : [...past.slice(-MAX_UNDO + 1), stepTo(project, next)];
@@ -362,7 +493,7 @@ export const editProject = (update: (project: VideoProject) => VideoProject, mer
   flushEditorLook();
   const { project, isPlaying } = getVideo();
   if (!project) return;
-  const next = update(project);
+  const next = followFootage(project, update(project));
   if (next === project) return;
   if (isPlaying && next.looks !== project.looks) showEditorLook(next);
   recordProject(next, mergeKey);
@@ -392,17 +523,38 @@ const lookItem = (project: VideoProject, itemId: string | null) => {
   return item && hasLook(item) ? item : null;
 };
 
-export const lookTargetOf = (project: VideoProject, selection: Array<string>): ClipItem | AdjustmentItem | null => {
-  for (const id of selection) {
+const firstLookItem = (
+  project: VideoProject,
+  ids: Array<string>,
+  accept: (item: ClipItem | AdjustmentItem) => boolean = () => true,
+) => {
+  for (const id of ids) {
     const item = lookItem(project, id);
-    if (item) return item;
+    if (item && accept(item)) return item;
   }
   return null;
 };
 
+export const lookTargetOf = (
+  project: VideoProject,
+  {
+    selection,
+    playhead,
+    editorItemId,
+    isPlaying,
+  }: Pick<VideoState, 'selection' | 'playhead' | 'editorItemId' | 'isPlaying'>,
+  playing = isPlaying,
+): ClipItem | AdjustmentItem | null => {
+  const edited = editorItemId && selection.includes(editorItemId) ? lookItem(project, editorItemId) : null;
+  if (playing) return edited ?? firstLookItem(project, selection);
+  const shown = (item: ClipItem | AdjustmentItem) => editorTimeOf(project, item, playhead) === playhead;
+  if (edited && shown(edited)) return edited;
+  return firstLookItem(project, selection, shown) ?? edited ?? firstLookItem(project, selection);
+};
+
 export const useLookTargetType = () =>
-  useVideoStore(({ session, project, selection }) =>
-    session?.kind === 'project' && project ? (lookTargetOf(project, selection)?.type ?? null) : null,
+  useVideoStore((state) =>
+    state.session?.kind === 'project' && state.project ? (lookTargetOf(state.project, state)?.type ?? null) : null,
   );
 
 export const editorTimeOf = (project: VideoProject, item: TimelineItem, time: Ticks) =>
@@ -438,23 +590,24 @@ const syncEditorLook = () => {
   showEditorLook();
 };
 
-const restoreHistory = (indexOf: (current: number) => number) => {
+const restoreHistory = (indexOf: (current: number, states: Array<VideoProject>) => number) => {
   flushEditorLook();
-  const { project, past, future, selection, playhead } = getVideo();
-  const steps = [...past, ...[...future].reverse()];
-  const index = indexOf(past.length);
+  const video = getVideo();
+  const { project, past, selection, playhead } = video;
+  const steps = historySteps(video);
+  const states = historyStates(video);
+  const index = indexOf(past.length, states);
   if (!project || index === past.length || index < 0 || index > steps.length) return;
-  const states = [...past.map((step) => step.project), project, ...[...future].reverse().map((step) => step.project)];
   const restored = withTrackHeights(openedAt(states[index], project.open), trackHeights(project));
-  lastEdit = { key: '', time: 0 };
+  lastEdit = NO_EDIT;
   setVideo({
     project: restored,
     selection: selection.filter((id) => locateItem(restored, id)),
     playhead: clampPlayhead(restored, playhead),
-    past: states.slice(0, index).map((state, step) => ({ project: state, label: steps[step].label })),
+    past: states.slice(0, index).map((state, step) => ({ ...steps[step], project: state })),
     future: states
       .slice(index + 1)
-      .map((state, offset) => ({ project: state, label: steps[index + offset].label }))
+      .map((state, offset) => ({ ...steps[index + offset], project: state }))
       .reverse(),
   });
   showEditorLook();
@@ -470,9 +623,18 @@ export const showSequence = (project: VideoProject, playhead: Ticks) => {
   void focusPlayhead();
 };
 
+export const clearProjectHistory = () => {
+  if (!isProjectSession()) return;
+  setVideo({ past: [], future: [] });
+  return saveHistory();
+};
+
 export const undoProject = () => restoreHistory((current) => current - 1);
 export const redoProject = () => restoreHistory((current) => current + 1);
-export const goToProjectHistory = (index: number) => restoreHistory(() => index);
+export const goToProjectHistory = (index: number) => {
+  const target = historyStates(getVideo())[index];
+  restoreHistory((_, states) => states.indexOf(target));
+};
 
 interface InstalledFrame {
   width: number;
@@ -486,9 +648,11 @@ interface InstalledFrame {
 const historyKey = (path: string, itemId: string | null) => (itemId ? `${path}#${itemId}` : path);
 
 let editorStale = false;
-let installedTarget: string | null = null;
 
 export const editorFramePending = () => editorStale && isProjectSession();
+
+const redrawEditor = () =>
+  useEditorStore.getState().setEditor((state) => ({ displayRevision: state.displayRevision + 1 }));
 
 const showInEditor = (
   path: string,
@@ -498,8 +662,8 @@ const showInEditor = (
   loaded?: InstalledFrame,
 ) => {
   const editor = useEditorStore.getState();
-  if (loaded) editor.setEditor((state) => ({ displayRevision: state.displayRevision + 1 }));
-  if (!editorStale && editor.selectedImage?.path === path && getVideo().editorItemId === itemId) return;
+  const sameItem = editor.selectedImage?.path === path && getVideo().editorItemId === itemId;
+  if (!editorStale && sameItem) return;
   editorStale = false;
   flushEditorLook();
   shownLook = null;
@@ -516,7 +680,7 @@ const showInEditor = (
       path,
       isReady: true,
       isRaw: loaded?.is_raw ?? info.isRaw,
-      exif: loaded?.exif ?? null,
+      exif: loaded?.exif ?? info.exif ?? null,
       metadata: loaded?.metadata ?? null,
       asShotWhiteBalance: loaded?.as_shot_white_balance,
       thumbnailUrl: useProcessStore.getState().thumbnails[path] ?? '',
@@ -525,59 +689,100 @@ const showInEditor = (
     },
     originalSize: { width, height },
     adjustments: look,
-    previewOverride: null,
     activeMaskId: null,
     activeMaskContainerId: null,
     activeAiPatchContainerId: null,
     activeAiSubMaskId: null,
     interactivePatch: null,
     uncroppedAdjustedPreviewUrl: null,
-    ...canvasToolState(),
+    ...(sameItem ? {} : { previewOverride: null, ...canvasToolState() }),
   });
   releasePreviewUrl(uncropped);
   editor.resetHistory(look, historyKey(path, itemId));
 };
 
-let installedStill: string | null = null;
+let installed: { key: string; path: string; target: string; frame: InstalledFrame } | null = null;
 let installedShutter = JSON.stringify(null);
+let drawnFrame: string | null = null;
+
+const forgetInstalledFrame = () => {
+  installed = null;
+  installedShutter = JSON.stringify(null);
+  drawnFrame = null;
+};
+
+export const reloadMediaFrame = (path: string) => {
+  if (installed?.path !== path) return;
+  forgetInstalledFrame();
+  void focusPlayhead();
+};
+
+const installedFrameOf = (path: string) => (installed?.path === path ? installed.frame : undefined);
+
+const redrawInstalled = () => {
+  const drawn = installed?.key ?? null;
+  if (drawn !== drawnFrame || editorStale) redrawEditor();
+  drawnFrame = drawn;
+};
+
+const publishInstalledFrame = () => {
+  if (installed && getVideo().installedFrame !== installed.key) setVideo({ installedFrame: installed.key });
+};
+
+const installRender = async (project: VideoProject, path: string, time: number, target: string, below?: string) => {
+  const titleKeys = await ensureTitleRasters(project, project.settings.height);
+  installed = await withRevision(project, async (revision) => {
+    const key = `${path}#${revision}@${time}`;
+    if (installed?.key === key) return { ...installed, target };
+    return {
+      key,
+      path,
+      target,
+      frame: await invoke<InstalledFrame>(Invokes.VideoInstallFrame, {
+        request: {
+          revision,
+          time,
+          below,
+          view: { targetResolution: null, contentPath: path, titleKeys, useProxies: false, lookOverrides: {} },
+        },
+      }),
+    };
+  });
+};
 
 const installFrame = async (
   media: MediaRef,
   info: MediaInfo,
   sourceTime: Ticks,
   shutter: StillShutter | null,
-): Promise<InstalledFrame | undefined> => {
+  target: string,
+) => {
   const { path } = media;
-  const { project, useProxies } = getVideo();
+  const { project } = getVideo();
+  const time = ticksToSeconds(sourceTime);
+  const request = {
+    path,
+    time,
+    log: media.log ?? null,
+    lut: media.lut ?? null,
+    deflicker: media.timelapse?.deflicker ?? false,
+    shutter,
+  };
+  const key = info.isStill ? path : JSON.stringify(request);
   installedShutter = JSON.stringify(shutter?.look ?? null);
+  if (media.kind !== 'sequence' && installed?.key === key) {
+    installed = { ...installed, target };
+    return;
+  }
+  installed = null;
   if (media.kind === 'sequence' && project) {
-    installedStill = null;
-    const nested = sequenceProject(project, media.id);
-    const titleKeys = await ensureTitleRasters(nested, nested.settings.height);
-    return withRevision(nested, (revision) =>
-      invoke<InstalledFrame>(Invokes.VideoInstallFrame, {
-        request: {
-          revision,
-          time: ticksToSeconds(sourceTime),
-          view: { targetResolution: null, contentPath: path, titleKeys, useProxies, lookOverrides: {} },
-        },
-      }),
-    );
+    await installRender(sequenceProject(project, media.id), path, time, target);
+  } else {
+    const frame = info.isStill
+      ? await loadImage<InstalledFrame>(path)
+      : await invoke<InstalledFrame>(Invokes.VideoSeek, request);
+    installed = { key, path, target, frame };
   }
-  if (!info.isStill) {
-    installedStill = null;
-    return invoke<InstalledFrame>(Invokes.VideoSeek, {
-      path,
-      time: ticksToSeconds(sourceTime),
-      log: media.log ?? null,
-      deflicker: media.timelapse?.deflicker ?? false,
-      shutter,
-    });
-  }
-  if (installedStill === path) return undefined;
-  const loaded = await loadImage<InstalledFrame>(path);
-  installedStill = path;
-  return loaded;
 };
 
 export const readSidecarLook = async (path: string) => {
@@ -612,6 +817,13 @@ const canvasInfo = ({ settings }: VideoProject): MediaInfo => ({
   isStill: true,
   isRaw: false,
 });
+
+const installBelow = async (project: VideoProject, item: AdjustmentItem, playhead: Ticks) => {
+  const path = adjustmentLayerPath(item.id);
+  await installRender(project, path, ticksToSeconds(editorTimeOf(project, item, playhead)), path, item.id);
+  redrawInstalled();
+  publishInstalledFrame();
+};
 
 const showAdjustmentLayer = (project: VideoProject, item: AdjustmentItem) => {
   showInEditor(
@@ -656,14 +868,21 @@ const editorLoaded = (path: string) =>
     });
   });
 
+const wantsTargetFrame = () =>
+  showsFramePanels(useUIStore.getState()) || useLutStore.getState().browsing || isTargetAway();
+
+let seekRunning = false;
+let seekQueued = false;
+
 const syncEditorToPlayhead = async () => {
   const { project, playhead, isPlaying, selection, session } = getVideo();
   if (!project || !session || (isPlaying && !isProgramView())) return;
   prepareAtPlayhead();
-  const target = session.kind === 'project' ? lookTargetOf(project, selection) : null;
+  const target = session.kind === 'project' ? lookTargetOf(project, getVideo()) : null;
   if (target?.type === 'adjustment') {
     showAdjustmentLayer(project, target);
     void requestProgramFrame();
+    if (!isPlaying && wantsTargetFrame()) await installBelow(project, target, playhead);
     return;
   }
   const clip = target ?? editorClipAt(project, playhead);
@@ -676,13 +895,14 @@ const syncEditorToPlayhead = async () => {
   }
   const stale = () => {
     const current = getVideo();
-    return (
+    const changed =
       current.session !== session ||
       current.project !== project ||
       (!isPlaying && current.playhead !== playhead) ||
       current.selection !== selection ||
-      current.isPlaying !== isPlaying
-    );
+      current.isPlaying !== isPlaying;
+    if (changed && !current.isPlaying) seekQueued = true;
+    return changed;
   };
   const infos = await ensureMedia([media.path]);
   if (stale()) return;
@@ -693,11 +913,13 @@ const syncEditorToPlayhead = async () => {
   }
   const editor = useEditorStore.getState();
   const time = editorTimeOf(project, clip, playhead);
+  const sourceTime = frameSourceTime(clip, time, project.settings.fps, info.fps);
   const itemId = target?.id ?? null;
-  const frameKey = `${media.path}#${itemId}`;
+  const frameKey = `${media.path}#${itemId}@${sourceTime}|${media.log ?? ''}|${media.lut ?? ''}`;
   const programView = isProgramView();
-  if (programView && (installedTarget === frameKey || !showsPresets(useUIStore.getState()))) {
-    showInEditor(media.path, info, lookAt(project, clip, time), itemId);
+  if (programView && (isPlaying || installed?.target === frameKey || !wantsTargetFrame())) {
+    showInEditor(media.path, info, lookAt(project, clip, time), itemId, installedFrameOf(media.path));
+    publishInstalledFrame();
     syncEditorLook();
     void requestProgramFrame();
     return;
@@ -713,21 +935,14 @@ const syncEditorToPlayhead = async () => {
   const current = useEditorStore.getState();
   const shown =
     current.selectedImage?.path === media.path && getVideo().editorItemId === itemId ? current.adjustments : look;
-  const loaded = await installFrame(
-    media,
-    info,
-    frameSourceTime(clip, time, project.settings.fps, info.fps),
-    stillShutter(shown, clip, time, project.settings.fps),
-  );
+  await installFrame(media, info, sourceTime, stillShutter(shown, clip, time, project.settings.fps), frameKey);
   if (stale()) return;
-  installedTarget = frameKey;
-  showInEditor(media.path, info, look, itemId, loaded);
+  redrawInstalled();
+  showInEditor(media.path, info, look, itemId, installedFrameOf(media.path));
+  publishInstalledFrame();
   syncEditorLook();
   if (programView) void requestProgramFrame();
 };
-
-let seekRunning = false;
-let seekQueued = false;
 
 export const focusPlayhead = async () => {
   if (seekRunning) {
@@ -761,8 +976,9 @@ export const stepFrames = (frames: number) => {
 };
 
 export const goToLookTarget = () => {
-  const { project, playhead, selection } = getVideo();
-  const target = project ? lookTargetOf(project, selection) : null;
+  const video = getVideo();
+  const { project, playhead } = video;
+  const target = project ? lookTargetOf(project, video) : null;
   if (project && target) setPlayhead(editorTimeOf(project, target, playhead));
 };
 
@@ -1034,11 +1250,11 @@ const resetSessionState = (session: VideoSession | null, project: VideoProject |
       .then(() => (epoch === releaseEpoch && !getVideo().session ? invoke(Invokes.VideoRelease) : undefined))
       .catch(console.error);
   }
-  installedStill = null;
-  installedTarget = null;
-  installedShutter = JSON.stringify(null);
+  forgetInstalledFrame();
   editorStale = false;
   shownLook = null;
+  savedSteps = new Set();
+  savedHistory = '';
   setVideo({
     session,
     project,
@@ -1101,9 +1317,14 @@ const startProject = async (session: ProjectSession, opened: VideoProject, curre
   const originals = await linkImmich(opened.media, true);
   const project = withOriginals(opened, originals);
   const downloading = new Set([...originals.values()].filter((original) => original.missing).map(({ path }) => path));
-  await ensureMedia(project.media.map((media) => media.path).filter((path) => !downloading.has(path)));
+  const placed = new Set(
+    allTimelines(project).flatMap((timeline) => allItems(timeline).map((item) => mediaPathOf(project, item))),
+  );
+  const paths = project.media.map((media) => media.path).filter((path) => !downloading.has(path));
+  await ensureMedia(paths.filter((path) => placed.has(path)));
   if (!current()) return;
   resetSessionState(session, tidy({ ...project, name: fileStem(session.path) }));
+  historyLoad = loadHistory(session).catch((err) => console.error('Failed to load the project history:', err));
   handOffEditor();
   const first = mainTrack(project).items[0];
   if (first) setVideo({ selection: [first.id] });
@@ -1174,6 +1395,7 @@ const writeDraft = async (session: ProjectSession, project: VideoProject) => {
       session: { kind: 'project', path, draft: false },
       project: state.project && { ...state.project, name },
     }));
+    await saveHistory();
     if (edited) saveProject();
     if (path !== session.path) void focusPlayhead();
     void useUIStore.getState().libraryRefreshHandler?.();
@@ -1259,9 +1481,18 @@ export const followProjectRename = (paths: Array<string>, rename: () => Promise<
 export const followProjectMove = (paths: Array<string>, move: () => Promise<Record<string, string>>) =>
   followProjectPath(paths, move, (moved, index) => moved[paths[index]]);
 
-export const followProjectDelete = async (paths: Array<string>, remove: () => Promise<unknown>) => {
+const isOpenWithin = (paths: Array<string>) => {
   const { session } = getVideo();
-  if (session?.kind === 'project' && paths.some((path) => isWithin(session.path, path))) {
+  return session?.kind === 'project' && paths.some((path) => isWithin(session.path, path));
+};
+
+export const followProjectCopy = async <T>(paths: Array<string>, copy: () => Promise<T>) => {
+  if (isOpenWithin(paths)) await saveProject.flush();
+  return copy();
+};
+
+export const followProjectDelete = async (paths: Array<string>, remove: () => Promise<unknown>) => {
+  if (isOpenWithin(paths)) {
     await saveProject.flush();
     saveProject.cancel();
     closeVideoSession();
@@ -1322,6 +1553,7 @@ const confirmLeave = () => {
 };
 
 const handOffEditor = () => {
+  forgetInstalledFrame();
   if (useUIStore.getState().activeView === 'editor' && useEditorStore.getState().selectedImage) {
     editorStale = true;
     return;
@@ -1372,7 +1604,7 @@ const startNew = async (folder: string, project: VideoProject, current: () => bo
   if (current()) await startProject({ kind: 'project', path, draft: true, ...(ask ? { ask } : {}) }, project, current);
 };
 
-export const startNewProject = (folder: string, project: VideoProject) => startNew(folder, project, claimOpen());
+const startNewProject = (folder: string, project: VideoProject) => startNew(folder, project, claimOpen());
 
 export const startNewProjectFrom = async (paths: Array<string>, project: VideoProject) => {
   const current = claimOpen();
@@ -1381,7 +1613,7 @@ export const startNewProjectFrom = async (paths: Array<string>, project: VideoPr
 };
 
 export const projectMedia = (paths: Array<string>) => {
-  const usable = paths.filter(isMediaCandidate);
+  const usable = [...new Set(paths.map((path) => path.split('?vc=')[0]))].filter(isMediaCandidate);
   return usable.some((path) => !isAudioPath(path)) ? usable : [];
 };
 
@@ -1461,8 +1693,12 @@ export const closeVideoSession = () => {
   releaseEditor();
   useUIStore.getState().enterWorkspace('photo');
   if (session.draft) return;
+  refreshProjectThumbnail(session.path);
+};
+
+export const refreshProjectThumbnail = (path: string) => {
   window.setTimeout(() => {
-    invoke('update_thumbnail_queue', { paths: [session.path] }).catch(console.error);
+    invoke('update_thumbnail_queue', { paths: [path] }).catch(console.error);
   }, SAVE_DELAY_MS * 2);
 };
 
@@ -1523,8 +1759,9 @@ const endClipSession = () => {
 };
 
 export const presentItem = (itemId: string) => {
-  const { project, media, selection, playhead } = getVideo();
-  const item = project && !lookTargetOf(project, selection) ? locateItem(project, itemId)?.item : null;
+  const video = getVideo();
+  const { project, media, playhead } = video;
+  const item = project && !lookTargetOf(project, video) ? locateItem(project, itemId)?.item : null;
   if (!project || !item || item.type !== 'clip') return;
   const ref = mediaOf(project, item.media);
   const info = ref && media[ref.path];
@@ -1597,8 +1834,9 @@ useEditorStore.subscribe((state, prev) => {
 });
 
 const syncPanelTargets = () => {
-  const { project, selection, session, editorItemId } = getVideo();
-  const target = session?.kind === 'project' && project ? lookTargetOf(project, selection) : null;
+  const video = getVideo();
+  const { project, session, editorItemId } = video;
+  const target = session?.kind === 'project' && project ? lookTargetOf(project, video) : null;
   if (session?.kind === 'project' && (target?.id ?? null) !== editorItemId) void focusPlayhead();
 };
 
@@ -1606,6 +1844,10 @@ useVideoStore.subscribe((state, prev) => {
   if (state.selection !== prev.selection || state.session !== prev.session || state.project !== prev.project) {
     syncPanelTargets();
   }
+});
+
+useVideoStore.subscribe((state, prev) => {
+  if (state.isPlaying && !prev.isPlaying) drawnFrame = null;
 });
 
 useVideoStore.subscribe((state, prev) => {
@@ -1632,6 +1874,12 @@ useEditorStore.subscribe((state, prev) => {
   if (state.adjustments !== prev.adjustments) refreshShutter();
 });
 
+useEditorStore.subscribe((state, prev) => {
+  if (state.isSliderDragging === prev.isSliderDragging) return;
+  if (state.isSliderDragging) dragCount += 1;
+  else if (lastEdit.drag !== null) lastEdit = { ...lastEdit, time: performance.now(), drag: null };
+});
+
 useVideoStore.subscribe((state, prev) => {
   if (state.project !== prev.project) refreshShutter();
 });
@@ -1643,20 +1891,24 @@ const syncViewMode = () => {
   if (programView === lastProgramView) return;
   lastProgramView = programView;
   if (!isProjectSession()) return;
-  installedStill = null;
-  installedTarget = null;
   editorStale = true;
   void focusPlayhead();
 };
 
 useUIStore.subscribe(syncViewMode);
 useVideoStore.subscribe(syncViewMode);
-
-let presetsShown = false;
-
-useUIStore.subscribe((state) => {
-  const shown = showsPresets(state);
-  if (shown === presetsShown) return;
-  presetsShown = shown;
-  if (shown && isProjectSession()) void focusPlayhead();
+useEditorStore.subscribe((state, prev) => {
+  if (lookActivity(state) !== lookActivity(prev)) syncViewMode();
 });
+
+let targetFrameWanted = false;
+
+const followTargetFrame = () => {
+  const wanted = wantsTargetFrame();
+  if (wanted === targetFrameWanted) return;
+  targetFrameWanted = wanted;
+  if (wanted && isProjectSession()) void focusPlayhead();
+};
+
+useUIStore.subscribe(followTargetFrame);
+useLutStore.subscribe(followTargetFrame);

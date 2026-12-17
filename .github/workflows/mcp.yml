@@ -2,10 +2,30 @@ name: MCP server and skills
 
 on:
   pull_request:
-    paths: ['rrweb/relay/**', 'rrweb/mcp/**', 'src/agent/**', 'src/utils/defaultAdjustments.json', 'plugins/**', '.claude-plugin/**', 'rrweb/VERSION', '.github/workflows/mcp.yml']
+    paths:
+      [
+        'rrweb/relay/**',
+        'rrweb/mcp/**',
+        'src/agent/**',
+        'src/utils/defaultAdjustments.json',
+        'plugins/**',
+        '.claude-plugin/**',
+        'rrweb/VERSION',
+        '.github/workflows/mcp.yml',
+      ]
   push:
     branches: [main]
-    paths: ['rrweb/relay/**', 'rrweb/mcp/**', 'src/agent/**', 'src/utils/defaultAdjustments.json', 'plugins/**', '.claude-plugin/**', 'rrweb/VERSION', '.github/workflows/mcp.yml']
+    paths:
+      [
+        'rrweb/relay/**',
+        'rrweb/mcp/**',
+        'src/agent/**',
+        'src/utils/defaultAdjustments.json',
+        'plugins/**',
+        '.claude-plugin/**',
+        'rrweb/VERSION',
+        '.github/workflows/mcp.yml',
+      ]
 
 jobs:
   test:
@@ -20,7 +40,7 @@ jobs:
       - name: Generated catalog and skills are up to date
         run: node rrweb/mcp/generate.mjs --check
       - name: MCP server tests
-        run: node --test rrweb/relay/mcp.test.mjs rrweb/relay/process.test.mjs
+        run: node --test rrweb/relay/mcp.test.mjs rrweb/relay/process.test.mjs rrweb/relay/learning.test.mjs
       - name: Plugin manifests are valid JSON with matching versions
         run: |
           node -e '

@@ -55,15 +55,16 @@ import {
 } from './Masks';
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
-import { Adjustments, AiPatch, Coord } from '../../../utils/adjustments';
+import { Adjustments, AiPatch } from '../../../utils/adjustments';
 import { OPTION_SEPARATOR } from '../../../types/ui';
 import { countPatchesOfType, createSubMask, initialDrawParameters } from '../../../utils/maskUtils';
 import Text from '../../ui/Text';
 import PanelHeader from '../../ui/PanelHeader';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { useEditorStore } from '../../../store/useEditorStore';
-import { selectAiModelDownloadStatus, useProcessStore } from '../../../store/useProcessStore';
-import { useUIStore } from '../../../store/useUIStore';
+import { useProcessStore } from '../../../store/useProcessStore';
+import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
+import { releaseEscapeHandler, useUIStore } from '../../../store/useUIStore';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useAiMasking } from '../../../hooks/useAiMasking';
 import { useCloudUsage } from '../../../hooks/useCloudUsage';
@@ -71,11 +72,11 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ToolTile from '../../ui/ToolTile';
 import { StampControls, useVideoRetouch } from '../../../store/videoIntegration';
 
-export const STANDALONE_MASK_TYPES: Mask[] = [Mask.Clone, Mask.Heal, Mask.Liquify, Mask.Retouch];
+const STANDALONE_MASK_TYPES: Mask[] = [Mask.Clone, Mask.Heal, Mask.Liquify, Mask.Retouch];
 
-export const isStandaloneMask = (type?: Mask): boolean => Boolean(type && STANDALONE_MASK_TYPES.includes(type));
+const isStandaloneMask = (type?: Mask): boolean => Boolean(type && STANDALONE_MASK_TYPES.includes(type));
 
-export const isStandaloneContainer = (container?: AiPatch | null): boolean =>
+const isStandaloneContainer = (container?: AiPatch | null): boolean =>
   Boolean(container?.subMasks?.length === 1 && isStandaloneMask(container.subMasks[0].type));
 
 interface DragData {
@@ -183,36 +184,18 @@ const CloneHealControls = ({
   container,
   updateSubMask,
   updateContainer,
-  onRegenerate,
+  onNewSource,
 }: {
   subMask: SubMask;
   container: AiPatch;
   updateSubMask(id: string, data: Partial<SubMask>): void;
   updateContainer(id: string, data: Partial<AiPatch>): void;
-  onRegenerate(id: string, source?: Coord | null, sourceVariant?: number): void;
+  onNewSource(id: string, variant: number): void;
 }) => {
   const { t } = useTranslation();
   const hasStrokes = (subMask.parameters?.lines?.length ?? 0) > 0;
   const isGenerating = useDelayedLoading(!!container.isLoading);
-  const source =
-    subMask.parameters?.sourceX !== undefined && subMask.parameters?.sourceY !== undefined
-      ? { x: subMask.parameters.sourceX, y: subMask.parameters.sourceY }
-      : null;
   const opacity = subMask.opacity ?? 100;
-  const lastOpacity = useRef({ id: subMask.id, opacity });
-
-  useEffect(() => {
-    if (lastOpacity.current.id !== subMask.id) {
-      lastOpacity.current = { id: subMask.id, opacity };
-      return;
-    }
-    if (lastOpacity.current.opacity === opacity || !hasStrokes) return;
-    const timer = setTimeout(() => {
-      lastOpacity.current = { id: subMask.id, opacity };
-      onRegenerate(subMask.id, source);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [subMask.id, opacity]);
 
   const patchNameKey = (type: Mask) => (type === Mask.Heal ? 'editor.ai.patches.heal' : 'editor.ai.patches.clone');
 
@@ -223,7 +206,6 @@ const CloneHealControls = ({
       updateContainer(container.id, { name: t(patchNameKey(type), { count }) });
     }
     updateSubMask(subMask.id, { type, name: formatMaskTypeName(type) });
-    if (hasStrokes) setTimeout(() => onRegenerate(subMask.id, source), 0);
   };
 
   const modes = useMemo(
@@ -261,7 +243,7 @@ const CloneHealControls = ({
       <Button
         className="w-full"
         disabled={!hasStrokes || isGenerating}
-        onClick={() => onRegenerate(subMask.id, null, (subMask.parameters?.sourceVariant ?? 0) + 1)}
+        onClick={() => onNewSource(subMask.id, (subMask.parameters?.sourceVariant ?? 0) + 1)}
       >
         <Shuffle size={16} />
         <span className="ml-2">{t('editor.ai.cloneHeal.newSource')}</span>
@@ -424,7 +406,6 @@ export default function AIPanel() {
   const setEditor = useEditorStore((s) => s.setEditor);
 
   const activeAiTasks = useProcessStore((s) => s.activeAiTasks);
-  const aiModelDownloadStatus = useProcessStore(selectAiModelDownloadStatus);
   const setCustomEscapeHandler = useUIStore((s) => s.setCustomEscapeHandler);
 
   const { setAdjustments } = useEditorActions();
@@ -432,7 +413,7 @@ export default function AIPanel() {
     handleGenerativeReplace,
     handleDeleteAiPatch,
     handleGenerateAiForegroundMask,
-    handleDirectPatch,
+    handleStampSource,
     handleCancelAiTask,
   } = useAiMasking();
 
@@ -553,8 +534,7 @@ export default function AIPanel() {
       }
     };
     if (activePatchContainerId || renamingId) setCustomEscapeHandler(handler);
-    else setCustomEscapeHandler(null);
-    return () => setCustomEscapeHandler(null);
+    return () => releaseEscapeHandler(handler);
   }, [
     activePatchContainerId,
     activeSubMaskId,
@@ -1325,7 +1305,6 @@ export default function AIPanel() {
                     <SettingsPanel
                       container={activeContainer || null}
                       activeSubMask={activeSubMaskData || null}
-                      aiModelDownloadStatus={aiModelDownloadStatus}
                       brushSettings={brushSettings}
                       setBrushSettings={setBrushSettings}
                       updateContainer={updatePatch}
@@ -1336,7 +1315,7 @@ export default function AIPanel() {
                       collapsibleState={collapsibleState}
                       setCollapsibleState={setCollapsibleState}
                       isGenerativeAvailable={isGenerativeAvailable}
-                      onManualCleanup={handleDirectPatch}
+                      onStampSource={handleStampSource}
                       aiProvider={aiProvider}
                     />
                   </motion.div>
@@ -1989,7 +1968,6 @@ function SubMaskRow({
 function SettingsPanel({
   container,
   activeSubMask,
-  aiModelDownloadStatus,
   brushSettings,
   setBrushSettings,
   updateContainer,
@@ -2000,7 +1978,7 @@ function SettingsPanel({
   collapsibleState,
   setCollapsibleState,
   isGenerativeAvailable,
-  onManualCleanup,
+  onStampSource,
   aiProvider,
 }: any) {
   const { t } = useTranslation();
@@ -2066,21 +2044,7 @@ function SettingsPanel({
           isContentVisible={true}
         >
           <div className="space-y-4 pt-2">
-            {aiModelDownloadStatus && aiModelDownloadStatus.includes('Inpainting') && (
-              <Text
-                as="div"
-                variant={TextVariants.small}
-                color={TextColors.accent}
-                weight={TextWeights.medium}
-                className="p-3 bg-card-active rounded-md border border-surface flex items-center gap-3"
-              >
-                <Loader2 size={16} className="animate-spin shrink-0" />
-                <div className="leading-relaxed">
-                  <Text variant={TextVariants.small}>{t('editor.ai.settings.downloading')}</Text>
-                  <span>{aiModelDownloadStatus}</span>
-                </div>
-              </Text>
-            )}
+            <AiModelDownloadNotice label={t('editor.ai.settings.downloading')} model="Inpainting" />
 
             <div>
               <Switch
@@ -2187,21 +2151,7 @@ function SettingsPanel({
 
           {isComponentMode && (
             <>
-              {isAiMask && aiModelDownloadStatus && (
-                <Text
-                  as="div"
-                  variant={TextVariants.small}
-                  color={TextColors.accent}
-                  weight={TextWeights.medium}
-                  className="p-3 bg-card-active rounded-md border border-surface flex items-center gap-3"
-                >
-                  <Loader2 size={16} className="animate-spin shrink-0" />
-                  <div className="leading-relaxed">
-                    <Text variant={TextVariants.small}>{t('editor.ai.settings.aiModelDownloading')}</Text>
-                    <span>{aiModelDownloadStatus}</span>
-                  </div>
-                </Text>
-              )}
+              {isAiMask && <AiModelDownloadNotice label={t('editor.ai.settings.aiModelDownloading')} />}
 
               {(activeSubMask.type === Mask.Clone || activeSubMask.type === Mask.Heal) && (
                 <>
@@ -2210,7 +2160,7 @@ function SettingsPanel({
                     container={displayContainer}
                     updateSubMask={updateSubMask}
                     updateContainer={updateContainer}
-                    onRegenerate={onManualCleanup}
+                    onNewSource={onStampSource}
                   />
                   <StampControls container={displayContainer} updateContainer={updateContainer} />
                 </>
@@ -2233,15 +2183,6 @@ function SettingsPanel({
                       },
                     })
                   }
-                  onPointerUp={() => {
-                    const isDirectTool = activeSubMask.type === Mask.Liquify || activeSubMask.type === Mask.Retouch;
-
-                    if (isDirectTool && activeSubMask.parameters?.lines?.length > 0) {
-                      setTimeout(() => {
-                        onManualCleanup(activeSubMask.id);
-                      }, 0);
-                    }
-                  }}
                   {...(param.key !== 'grow' && { fillOrigin: 'min' })}
                 />
               ))}
@@ -2263,12 +2204,6 @@ function SettingsPanel({
                       updateSubMask(activeSubMask.id, {
                         parameters: { ...activeSubMask.parameters, liquifyMode: val },
                       });
-
-                      setTimeout(() => {
-                        if (activeSubMask.parameters?.lines?.length > 0) {
-                          onManualCleanup(activeSubMask.id);
-                        }
-                      }, 0);
                     }}
                   />
                 </div>

@@ -4,12 +4,13 @@ import { invoke } from '@tauri-apps/api/core';
 import clsx from 'clsx';
 import { FolderOpen, Loader2, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import Text from '../../ui/Text';
-import { TooltipLabel } from './SettingItem';
+import { settingTitle, TooltipLabel } from './SettingItem';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { AppSettings } from '../../../types/settings';
 import { Invokes } from '../../../types/invokes';
-import { useUIStore, workspaceSettingsKey } from '../../../store/useUIStore';
+import { layoutSlot, useUIStore, workspaceSettingsKey } from '../../../store/useUIStore';
 import { formatBytes } from '../../../utils/formatBytes';
+import { forgetThumbnails } from '../../../utils/thumbnails';
 import { DEFAULT_IMMICH_SETTINGS } from '../../../utils/immichApi';
 import { useImmichStore } from '../../../store/useImmichStore';
 import { VideoCachePart, restoreAfterCacheClear } from '../../../store/videoIntegration';
@@ -18,6 +19,7 @@ interface StorageUsage {
   thumbnails: number;
   aiDenoise: number;
   aiUpscale: number;
+  aiShakeReduction: number;
   aiMaps: number;
   metadata: number;
   immich: number;
@@ -89,6 +91,14 @@ const storageEntries: Array<StorageItem | StorageGroup> = [
     },
   },
   {
+    key: 'aiShakeReduction',
+    color: 'bg-[#9a9fb8]',
+    limit: {
+      get: (settings) => settings?.aiShakeReductionCacheLimitGb ?? 25,
+      set: (settings, gb) => ({ ...settings, aiShakeReductionCacheLimitGb: gb }),
+    },
+  },
+  {
     key: 'aiMaps',
     color: 'bg-[#ad94a2]',
     limit: {
@@ -124,7 +134,7 @@ const VIDEO_CACHE_PARTS: Partial<Record<StorageKey, VideoCachePart>> = {
 
 type ClearableKey = Exclude<StorageKey, 'logs'>;
 
-export interface DataConfirmRequest {
+interface DataConfirmRequest {
   confirmText: string;
   message: string;
   onConfirm(): void;
@@ -370,6 +380,11 @@ export default function DataManagementSettings({
       message: t('settings.data.modals.aiUpscaleMessage'),
       success: t('settings.data.statuses.aiUpscaleSuccess'),
     },
+    aiShakeReduction: {
+      invoke: Invokes.ClearAiShakeReductionCache,
+      message: t('settings.data.modals.aiShakeReductionMessage'),
+      success: t('settings.data.statuses.aiShakeReductionSuccess'),
+    },
     aiMaps: {
       invoke: Invokes.ClearAiMapsCache,
       message: t('settings.data.modals.aiMapsMessage'),
@@ -426,7 +441,10 @@ export default function DataManagementSettings({
           await invoke(clearActions[key].invoke, clearActions[key].args);
           const videoPart = VIDEO_CACHE_PARTS[key];
           if (videoPart) restoreAfterCacheClear(videoPart);
-          if (key === 'thumbnails') onLibraryRefresh();
+          if (key === 'thumbnails') {
+            forgetThumbnails();
+            onLibraryRefresh();
+          }
           return clearActions[key].success;
         }),
     });
@@ -474,9 +492,10 @@ export default function DataManagementSettings({
       title: t('settings.data.modals.confirmResetLayoutTitle'),
       onConfirm: () =>
         run('layout', async () => {
-          const { resetWorkspaceLayout, workspaceMode } = useUIStore.getState();
+          const { resetWorkspaceLayout, workspaceMode, videoLayout } = useUIStore.getState();
           const workspace = resetWorkspaceLayout(false);
-          await onSettingsChange({ ...appSettings, [workspaceSettingsKey(workspaceMode)]: workspace } as AppSettings);
+          const settingsKey = workspaceSettingsKey(layoutSlot(workspaceMode, videoLayout));
+          await onSettingsChange({ ...appSettings, [settingsKey]: workspace } as AppSettings);
           return t('settings.data.statuses.layoutResetSuccess');
         }),
     });
@@ -581,7 +600,7 @@ export default function DataManagementSettings({
       <div>
         <div className="flex items-start justify-between gap-4 mb-3">
           <div>
-            <Text variant={TextVariants.heading} className="mb-2">
+            <Text variant={settingTitle} className="mb-2">
               {t('settings.data.storageTitle')}
             </Text>
             <Text variant={TextVariants.small}>
@@ -617,7 +636,7 @@ export default function DataManagementSettings({
       </div>
 
       <div>
-        <Text variant={TextVariants.heading} className="mb-2">
+        <Text variant={settingTitle} className="mb-2">
           {t('settings.data.libraryAndWorkspace')}
         </Text>
         <div className="divide-y divide-border-color">

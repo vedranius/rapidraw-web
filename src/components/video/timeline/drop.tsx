@@ -25,12 +25,13 @@ import { snapTicks } from '../../../utils/video/time';
 import { alignHaptic } from '../../../utils/haptics';
 import { RowHit, timelinePoint } from './layout';
 import { snapTargets, snapTo, snapTolerance } from './snapping';
+import { leavePool } from '../mediaPool/poolView';
 
 type DropSource = { type: 'library-image'; paths: Array<string> } | VideoDragData;
 
 type Point = NonNullable<ReturnType<typeof timelinePoint>>;
 
-export interface DropEdge {
+interface DropEdge {
   item: string;
   edge: 'in' | 'out';
 }
@@ -217,8 +218,11 @@ const commitDrop = (fallback: DropSource, clientX: number, clientY: number) => {
   return true;
 };
 
-export const dropMediaOnTimeline = (paths: Array<string>, clientX: number, clientY: number) =>
-  commitDrop({ type: 'library-image', paths }, clientX, clientY);
+export const dropMediaOnTimeline = (paths: Array<string>, clientX: number, clientY: number) => {
+  const dropped = commitDrop({ type: 'library-image', paths }, clientX, clientY);
+  if (dropped) leavePool();
+  return dropped;
+};
 
 export const dropEffectOnTimeline = (data: VideoDragData, clientX: number, clientY: number) =>
   commitDrop(data, clientX, clientY);

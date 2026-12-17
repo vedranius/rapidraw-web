@@ -178,7 +178,7 @@ export default function ViewerZoom({
         </span>
       </div>
 
-      <div className={clsx('relative h-5', fitContent ? 'w-28 shrink-0' : 'flex-1 min-w-24', sliderClassName)}>
+      <div className={clsx('relative h-5', fitContent ? 'w-28 shrink-0' : 'flex-1 min-w-8', sliderClassName)}>
         <div
           className={clsx(
             'absolute top-1/2 left-0 w-full h-1.5 -translate-y-1/2 rounded-full pointer-events-none',
@@ -211,7 +211,10 @@ export default function ViewerZoom({
         )}
       >
         {fitContent && (
-          <span className="invisible col-start-1 row-start-1 select-none" aria-hidden>
+          <span
+            className={clsx('invisible col-start-1 row-start-1 select-none', !isEditingPercent && sliderClassName)}
+            aria-hidden
+          >
             200%
           </span>
         )}

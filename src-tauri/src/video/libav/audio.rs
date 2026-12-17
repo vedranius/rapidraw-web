@@ -4,7 +4,8 @@ use std::ptr;
 
 use super::sys::types::*;
 use super::{
-    AGAIN, Codec, END, Frame, Graph, Input, Libav, NO_PTS, Packet, q2d, rational, require, text,
+    AGAIN, Codec, Command, END, Frame, Graph, Input, Libav, NO_PTS, Packet, q2d, rational, require,
+    text,
 };
 
 const SEEK_LEAD: f64 = 0.25;
@@ -202,6 +203,7 @@ impl AudioMix {
     pub fn open(
         inputs: &[AudioInput],
         description: &str,
+        commands: &[Command],
         frame_size: Option<u32>,
     ) -> Result<Self, String> {
         let libav = require()?;
@@ -219,6 +221,11 @@ impl AudioMix {
         }
         let sink = graph.create(libav, "abuffersink", "out", "")?;
         graph.link(libav, description, &pads, &[("out", sink)])?;
+        let mut scheduled: Vec<&Command> = commands.iter().collect();
+        scheduled.sort_by(|a, b| b.time.total_cmp(&a.time));
+        for command in scheduled {
+            graph.queue(libav, command)?;
+        }
         if let Some(frame_size) = frame_size {
             unsafe { libav.filter.av_buffersink_set_frame_size(sink, frame_size) };
         }
@@ -280,15 +287,21 @@ impl AudioMix {
         }
     }
 
-    pub fn read_interleaved(&mut self, output: &mut Vec<u8>, bytes: usize) -> Result<(), String> {
-        while output.len() < bytes {
+    pub fn read_interleaved(
+        &mut self,
+        output: &mut Vec<u8>,
+        bytes: usize,
+    ) -> Result<usize, String> {
+        let start = output.len();
+        while output.len() < start + bytes {
             let Some(frame) = self.pull()? else {
                 break;
             };
             output.extend_from_slice(packed_samples(self.libav, frame));
         }
-        output.resize(bytes, 0);
-        Ok(())
+        let read = (output.len() - start).min(bytes);
+        output.resize(start + bytes, 0);
+        Ok(read)
     }
 
     pub fn read_all(&mut self) -> Result<Vec<u8>, String> {

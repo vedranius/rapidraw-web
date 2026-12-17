@@ -22,7 +22,7 @@ import {
 import Dropdown from '../ui/Dropdown';
 import SegmentedControl from '../ui/SegmentedControl';
 import LUTControl from './LUTControl';
-import ColorField, { normalizeHexColor, useParsedTextField } from '../ui/ColorField';
+import ColorField from '../ui/ColorField';
 import { ColorSwatch } from './Color';
 import { AppSettings } from '../../types/settings';
 import Text from '../ui/Text';
@@ -40,10 +40,10 @@ import { useEditorActions } from '../../hooks/useEditorActions';
 import {
   CLIP_MAPS,
   ClipMaps,
-  DEFAULT_SHUTTER,
   MapKind,
   dismissClipMaps,
   prepareClipMaps,
+  useAdjustmentLayerTarget,
   useClipMaps,
   useShutterScope,
 } from '../../store/videoIntegration';
@@ -164,16 +164,17 @@ const MapGenerationStatus = ({ label, progress }: { label: string; progress?: nu
 };
 
 interface SpatialEffectProps {
+  blocked?: string;
   children: ReactNode;
   enabled: boolean;
   label: string;
   onToggle(enabled: boolean): void;
 }
 
-export const SpatialEffect = ({ children, enabled, label, onToggle }: SpatialEffectProps) => {
+export const SpatialEffect = ({ blocked, children, enabled, label, onToggle }: SpatialEffectProps) => {
   return (
     <div>
-      <Switch label={label} checked={enabled} onChange={onToggle} />
+      <Switch label={label} checked={enabled} disabled={!!blocked && !enabled} tooltip={blocked} onChange={onToggle} />
 
       <div
         className={`grid transition-all duration-300 ease-in-out ${
@@ -211,6 +212,7 @@ function EffectsPanel({
   const setEditor = useEditorStore((state) => state.setEditor);
   const { showContextMenu } = useContextMenu();
   const sliderKeyframes = useSliderKeyframe();
+  const needsFootage = useAdjustmentLayerTarget() ? t('adjustments.effects.needsFootage') : undefined;
   const depthMaps = useClipMaps(
     'depth',
     !!(adjustments.lensBlurEnabled || adjustments.fogEnabled || adjustments.motionBlurDepthEnabled),
@@ -447,12 +449,6 @@ function EffectsPanel({
 
   const positionKeyframe = activeLight && sliderKeyframes?.render([lightPath('x'), lightPath('y')]);
 
-  const lightColorField = useParsedTextField(
-    activeLight?.color ?? '#ffffff',
-    (color) => handleLightChange('color', color),
-    normalizeHexColor,
-  );
-
   const handleRemoveLight = (id: string) => {
     setAdjustments((prev: Partial<Adjustments>) => ({
       ...prev,
@@ -574,7 +570,6 @@ function EffectsPanel({
                 label={t('adjustments.effects.motionBlurShutter')}
                 max={720}
                 min={0}
-                defaultValue={DEFAULT_SHUTTER}
                 onChange={(e: SliderChangeEvent) => {
                   if (blurUntouched)
                     setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, [Effect.MotionBlurType]: 'shutter' }));
@@ -582,7 +577,7 @@ function EffectsPanel({
                 }}
                 step={1}
                 suffix="°"
-                value={blurUntouched ? 0 : (adjustments.motionBlurShutter ?? DEFAULT_SHUTTER)}
+                value={blurUntouched ? 0 : (adjustments.motionBlurShutter ?? 0)}
                 onDragStateChange={onDragStateChange}
                 fillOrigin="min"
               />
@@ -690,6 +685,7 @@ function EffectsPanel({
 
             {!isAiFree && motionBlurType !== 'spin' && !isShutter && (
               <SpatialEffect
+                blocked={needsFootage}
                 enabled={!!adjustments.motionBlurDepthEnabled}
                 label={t('adjustments.effects.motionBlurDepth')}
                 onToggle={handleMotionBlurDepthToggle}
@@ -730,6 +726,26 @@ function EffectsPanel({
         </AdjustmentSubSection>
       )}
 
+      {!hiddenTools.includes('pixelate') && (
+        <AdjustmentSubSection
+          id="pixelate"
+          order={toolOrder.indexOf('pixelate')}
+          title={t('adjustments.effects.pixelate')}
+        >
+          <Slider
+            resetKey="pixelateAmount"
+            label={t('adjustments.effects.amount')}
+            max={100}
+            min={0}
+            onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.PixelateAmount, e.target.value)}
+            step={1}
+            value={adjustments.pixelateAmount}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+        </AdjustmentSubSection>
+      )}
+
       {!isForMask && (
         <>
           {!isAiFree && !hiddenTools.includes('spatial') && (
@@ -740,6 +756,7 @@ function EffectsPanel({
             >
               <div className="space-y-3">
                 <SpatialEffect
+                  blocked={needsFootage}
                   enabled={!!adjustments.lensBlurEnabled}
                   label={t('adjustments.effects.lensBlur')}
                   onToggle={handleLensBlurToggle}
@@ -830,6 +847,7 @@ function EffectsPanel({
                   )}
                 </SpatialEffect>
                 <SpatialEffect
+                  blocked={needsFootage}
                   enabled={!!adjustments.relightEnabled}
                   label={t('adjustments.effects.relight')}
                   onToggle={handleRelightToggle}
@@ -964,11 +982,9 @@ function EffectsPanel({
                               </div>
 
                               <ColorField
-                                color={activeLight.color || '#ffffff'}
-                                disabled={false}
-                                field={lightColorField}
                                 label={t('adjustments.effects.relightColor')}
-                                onColorChange={(color) => handleLightChange('color', color)}
+                                value={activeLight.color || '#ffffff'}
+                                onChange={(color) => handleLightChange('color', color)}
                               />
 
                               {positionKeyframe && (
@@ -1117,6 +1133,7 @@ function EffectsPanel({
                   </div>
                 </SpatialEffect>
                 <SpatialEffect
+                  blocked={needsFootage}
                   enabled={!!adjustments.fogEnabled}
                   label={t('adjustments.effects.fog')}
                   onToggle={handleFogToggle}
@@ -1320,26 +1337,6 @@ function EffectsPanel({
                   fillOrigin="min"
                 />
               </div>
-            </AdjustmentSubSection>
-          )}
-
-          {!hiddenTools.includes('pixelate') && (
-            <AdjustmentSubSection
-              id="pixelate"
-              order={toolOrder.indexOf('pixelate')}
-              title={t('adjustments.effects.pixelate')}
-            >
-              <Slider
-                resetKey="pixelateAmount"
-                label={t('adjustments.effects.amount')}
-                max={100}
-                min={0}
-                onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.PixelateAmount, e.target.value)}
-                step={1}
-                value={adjustments.pixelateAmount}
-                onDragStateChange={onDragStateChange}
-                fillOrigin="min"
-              />
             </AdjustmentSubSection>
           )}
 

@@ -2098,9 +2098,31 @@ fn match_score(image_tags: &[String], profile: &StyleProfile) -> (f64, Vec<Strin
 
 fn tags_for_path(path: &str) -> Vec<String> {
     let (_, sidecar_path) = parse_virtual_path(path);
-    crate::metadata::sidecar::load_sidecar(&sidecar_path)
-        .tags
-        .unwrap_or_default()
+    sidecar_tags(&crate::metadata::sidecar::load_sidecar(&sidecar_path).meta)
+}
+
+/// Keyword name of the artist keywords (`Artist > Name`) that `tag_artist_for_paths` writes
+const ARTIST_KEYWORD: &str = "Artist";
+
+/// The flat tags style matching works on: the leaf of every AI and user keyword, and `user:artist:<slug>` for
+/// `Artist > Name` keywords (RapidRAW 1.7.2 replaced the flat tag list with hierarchical keywords)
+fn sidecar_tags(meta: &crate::metadata::sidecar::Meta) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    for keyword in meta.keywords.iter().chain(&meta.from_ai) {
+        let tag = match keyword.as_slice() {
+            [parent, name] if parent.eq_ignore_ascii_case(ARTIST_KEYWORD) => artist_tag(name),
+            // a 1.18-and-older `user:artist:<slug>` tag, migrated by RapidRAW to the keyword `artist:<slug>`
+            [old] if normalize_tag(old).starts_with("artist:") => {
+                format!("user:{}", normalize_tag(old))
+            }
+            [.., leaf] => normalize_tag(leaf),
+            [] => continue,
+        };
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    tags
 }
 
 fn best_profile_for_tags<'a>(
@@ -2678,7 +2700,7 @@ pub async fn suggest_style_profiles_for_paths(
         for path in paths {
             let (_, sidecar_path) = parse_virtual_path(&path);
             let sidecar = crate::metadata::sidecar::load_sidecar(&sidecar_path);
-            let tags = sidecar.tags.unwrap_or_default();
+            let tags = sidecar_tags(&sidecar.meta);
             let stats = stats_for_path(&app_handle, &path);
             let scene = analyze_scene(&tags, stats.as_deref(), &sidecar.exif);
             let base = recommend_candidates(&tags, &scene, &profiles, limit);
@@ -3173,7 +3195,12 @@ pub fn assign_artist_to_paths(
     if tag == "user:artist:" {
         return Err("Artist name cannot be empty".to_string());
     }
-    crate::library::tagging::add_tag_for_paths(paths, tag.clone(), app_handle)?;
+    let _ = app_handle;
+    crate::library::tagging::add_keywords_for_paths(
+        paths,
+        vec![vec![ARTIST_KEYWORD.to_string(), artist.trim().to_string()]],
+        Some(false),
+    )?;
     Ok(tag)
 }
 
@@ -3467,7 +3494,7 @@ fn auto_baseline_cache_key(
     let modified = fs::metadata(source_path).ok()?.modified().ok()?;
     let mtime = modified.duration_since(UNIX_EPOCH).ok()?.as_nanos();
     Some(format!(
-        "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}",
+        "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}",
         source_path.to_string_lossy(),
         mtime,
         settings.enable_baseline_exposure,
@@ -3476,7 +3503,7 @@ fn auto_baseline_cache_key(
         settings.raw_highlight_compression,
         settings.processing_backend,
         settings.white_balance_mode,
-        settings.linear_raw_mode
+        settings.capture_sharpening
     ))
 }
 
@@ -3508,7 +3535,7 @@ fn auto_baseline_for_path(path: &str, app_handle: &AppHandle) -> Option<Value> {
             crate::library::file_ops::read_file_mapped(&source_path).map(|map| map.to_vec())
         })
         .ok()?;
-    let (image, _) = crate::decode::image_loader::load_and_composite(
+    let (image, _) = crate::decode::image_loader::load_and_prepare(
         &bytes,
         &source_path_str,
         &base,
@@ -5843,7 +5870,7 @@ mod real_edit_targets {
         let bytes = std::fs::read(&source_path).unwrap();
         let settings = crate::app::settings::AppSettings::default();
         let base = crate::render::adjustment_utils::default_adjustments(&source_path);
-        let (image, _) = crate::decode::image_loader::load_and_composite(
+        let (image, _) = crate::decode::image_loader::load_and_prepare(
             &bytes,
             &source_path_str,
             &base,

@@ -188,7 +188,7 @@ function findValue(text: string, aliases: string[]): { value: number; explicit: 
       let value = parseNumber(match[1]);
       if (value === null) continue;
       if (match[2] === '%' && ['exposure', 'brightness'].includes(alias)) value /= 100;
-      return { value, explicit: true, signed: /^[+\-]/.test(match[1]) };
+      return { value, explicit: true, signed: /^[+-]/.test(match[1]) };
     }
   }
   return null;

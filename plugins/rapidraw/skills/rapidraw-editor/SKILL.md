@@ -25,11 +25,14 @@ non-destructive: edits live in sidecar files, the originals are never changed.
    skill has the whole recipe.
 3. Before changing anything, read the edit (`rapidraw_get_edit`) and look at the photo (`rapidraw_preview`,
    `maxEdge` 1024 to 1600 is enough to judge).
-4. Pick a matching recipe: `rapidraw_skills` lists them (concert, portrait, HDR, panorama, focus stack, high ISO,
+4. Ask the server what it learned: `rapidraw_learned` with the photos (and the request) returns the
+   photographer's standing preferences, the corrections they usually make by hand after an AI edit, values they
+   keep and recipes they rated well or badly for this kind of scene and ISO. Start from it.
+   Then pick a matching recipe: `rapidraw_skills` lists them (concert, portrait, HDR, panorama, focus stack, high ISO,
    noir, editorial colour, social export, culling); `rapidraw_skills` with `id` gives the steps.
 5. Change it:
    - sliders, curves, HSL, colour grading: `rapidraw_apply_adjustments` with a patch (objects merge, arrays
-     replace). Try a patch first with `rapidraw_preview` and `adjustments`, which renders without saving.
+     replace) and `request` (the user's words, so the server can learn from it). Try a patch first with `rapidraw_preview` and `adjustments`, which renders without saving.
    - everything else: `rapidraw_run` with steps `{tool, params}` from `rapidraw_commands` (AI subject/sky/
      depth masks, mask adjustments, denoise, auto tone, auto lens, straighten, crop, LUT, presets, style
      profiles, prompt styles, HDR, panorama, focus stack, negatives, culling, export).
@@ -39,6 +42,9 @@ non-destructive: edits live in sidecar files, the originals are never changed.
 6. Verify with `rapidraw_preview` and refine with small steps. Judge the image: clipping, skin tones, noise,
    horizon, colour casts.
 7. If a run made it worse, `rapidraw_undo` with its `runId`.
+8. When the user says what they think ("too warm", "perfect", "I always want deeper blacks"), store it with
+   `rapidraw_feedback`: a `rating` 1-5 or `verdict`, and the `note` in their words; `scope: "always"` for a lasting
+   preference. Hand corrections they make later in RapidRAW are picked up by the server on its own.
 
 ## Many photos
 

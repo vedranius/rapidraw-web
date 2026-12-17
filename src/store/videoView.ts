@@ -4,13 +4,15 @@ import { Invokes } from '../types/invokes';
 import { Panel, PanelRegion } from '../types/ui';
 import { Caption, CaptionStyle, ClipItem, Ticks, TitleItem, VideoProject, VisualItem } from '../types/video';
 import { getDevicePixelRatio } from '../utils/displayScale';
-import { captionAsTitle } from '../utils/video/captions';
-import { updateItem } from '../utils/video/edit';
+import { DEFAULT_HIGHLIGHT_COLOR, captionAsTitle, spokenWordTitle } from '../utils/video/captions';
+import { updateItem, visualItemsAt } from '../utils/video/edit';
 import { allTimelines, hasLook, hashString, itemEnd, mainTrack, mediaOf } from '../utils/video/model';
 import { TitleRaster, hasTextMotion, rasterizeTitle } from '../utils/video/titles';
 import { frameTicks, ticksToSeconds } from '../utils/video/time';
+import { hasCutout } from '../utils/video/maskTracking';
 import { reuseLast, withRevision } from '../utils/video/revisions';
-import { croppedImageSize, useEditorStore } from './useEditorStore';
+import { cancelCanvasTool, canvasToolActive, croppedImageSize, useEditorStore } from './useEditorStore';
+import { hasReadyProxy } from './proxyStatus';
 import { useSettingsStore } from './useSettingsStore';
 import { UIState, getRegionActivePanel, isPanelAvailable, useUIStore } from './useUIStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -39,15 +41,16 @@ const showsAny = (state: UIState, panels: Array<Panel>) =>
 
 export const showsCrop = (state: UIState) => showsAny(state, [Panel.Crop]);
 
-export const showsPresets = (state: UIState) => showsAny(state, [Panel.Presets]);
+export const showsFramePanels = (state: UIState) => showsAny(state, [Panel.Presets, Panel.Masks]);
 
 const panelFacts = (state: UIState) => ({
   grading: showsAny(state, LOOK_PANELS),
   clipTool: showsAny(state, CLIP_TOOL_PANELS),
 });
 
-const targetFacts = ({ session, project, selection, isPlaying, playhead }: VideoState, playing = isPlaying) => {
-  const target = session?.kind === 'project' && project ? lookTargetOf(project, selection) : null;
+const targetFacts = (state: VideoState, playing = state.isPlaying) => {
+  const { session, project, playhead } = state;
+  const target = session?.kind === 'project' && project ? lookTargetOf(project, state, playing) : null;
   return {
     isClip: target?.type === 'clip',
     away: !!project && !!target && !playing && editorTimeOf(project, target, playhead) !== playhead,
@@ -60,18 +63,27 @@ export interface ViewerMode {
   away: boolean;
 }
 
-const viewerModeOf = (panels: ReturnType<typeof panelFacts>, target: ReturnType<typeof targetFacts>): ViewerMode => {
+export const lookActivity = (editor: ReturnType<typeof useEditorStore.getState>) =>
+  canvasToolActive(editor) ? 'tool' : editor.isSliderDragging || editor.previewOverride !== null ? 'edit' : null;
+
+const viewerModeOf = (
+  panels: ReturnType<typeof panelFacts>,
+  target: ReturnType<typeof targetFacts>,
+  activity: ReturnType<typeof lookActivity>,
+): ViewerMode => {
   const away = panels.grading && target.away;
-  const clipTool = target.isClip && panels.clipTool;
-  return { clipOnly: clipTool || (target.isClip && away), clipTool, away };
+  const clipTool = target.isClip && (panels.clipTool || (panels.grading && activity === 'tool'));
+  return { clipOnly: clipTool || (target.isClip && away && activity !== null), clipTool, away };
 };
 
-const viewerMode = () => viewerModeOf(panelFacts(useUIStore.getState()), targetFacts(getVideo()));
+export const viewerMode = (state = getVideo(), playing = state.isPlaying) =>
+  viewerModeOf(panelFacts(useUIStore.getState()), targetFacts(state, playing), lookActivity(useEditorStore.getState()));
 
 export const useViewerMode = () => {
   const panels = useUIStore(useShallow(panelFacts));
   const target = useVideoStore(useShallow(targetFacts));
-  return viewerModeOf(panels, target);
+  const activity = useEditorStore(lookActivity);
+  return viewerModeOf(panels, target, activity);
 };
 
 const canvasOf = (state: VideoState) =>
@@ -85,9 +97,23 @@ export const useProgramCanvas = () => {
   return clipOnly ? null : canvas;
 };
 
+export const useCanvasLayers = () =>
+  useUIStore((state) => !showsAny(state, LOOK_PANELS) || showsAny(state, [Panel.Inspector]));
+
 export const programCanvas = () => (viewerMode().clipOnly ? null : canvasOf(getVideo()));
 
+export const showsCutout = (state: ReturnType<typeof useEditorStore.getState>) =>
+  hasCutout((state.previewOverride ?? state.adjustments).masks);
+
+export const useCutoutView = () => {
+  const { clipOnly } = useViewerMode();
+  const cutout = useEditorStore(showsCutout);
+  return clipOnly && cutout;
+};
+
 export const isProgramView = () => isProjectSession() && !viewerMode().clipOnly;
+
+export const isTargetAway = () => viewerMode().away;
 
 export const displayContent = (path: string, program: boolean) => (program ? `${path}#program` : path);
 
@@ -102,8 +128,8 @@ const shownClipOf = (project: VideoProject, state: VideoState, playing: boolean)
     const clip = mainTrack(project).items[0];
     return clip?.type === 'clip' ? clip : null;
   }
-  if (!viewerModeOf(panelFacts(useUIStore.getState()), targetFacts(state, playing)).clipOnly) return null;
-  const target = lookTargetOf(project, state.selection);
+  if (!viewerMode(state, playing).clipOnly) return null;
+  const target = lookTargetOf(project, state, playing);
   return target?.type === 'clip' ? target : null;
 };
 
@@ -130,6 +156,7 @@ export const viewerSourceKey = (source: ViewerSource) =>
   source.kind === 'clip' ? `clip:${source.clip.id}:${source.width}x${source.height}` : 'program';
 
 export const leaveClipTools = () => {
+  cancelCanvasTool();
   const ui = useUIStore.getState();
   regionsOf(ui).forEach((region) => {
     const panel = getRegionActivePanel(ui, region);
@@ -143,7 +170,7 @@ export const leaveClipTools = () => {
 };
 
 const titleKeys = new WeakMap<TitleItem, { height: number; key: string }>();
-const captionTitles = new WeakMap<Caption, { style: CaptionStyle; aspect: number; title: TitleItem }>();
+const captionTitles = new WeakMap<Caption, { style: CaptionStyle; aspect: number; titles: Array<TitleItem> }>();
 
 const computeTitleKey = (title: TitleItem, height: number) =>
   `t${hashString(
@@ -156,6 +183,9 @@ const computeTitleKey = (title: TitleItem, height: number) =>
       title.italic,
       title.align,
       title.backdrop,
+      title.backdropOpacity,
+      title.textCase,
+      title.embolden,
       height,
       title.outline,
       title.outlineColor,
@@ -175,12 +205,15 @@ const titleKey = (title: TitleItem, height: number) => {
   return key;
 };
 
-const captionTitle = (caption: Caption, style: CaptionStyle, aspect: number) => {
+const captionTitlesOf = (caption: Caption, style: CaptionStyle, aspect: number) => {
   const known = captionTitles.get(caption);
-  if (known?.style === style && known.aspect === aspect) return known.title;
+  if (known?.style === style && known.aspect === aspect) return known.titles;
   const title = captionAsTitle(caption, style, aspect);
-  captionTitles.set(caption, { style, aspect, title });
-  return title;
+  const titles = style.highlight
+    ? [title, spokenWordTitle(title, style.highlightColor ?? DEFAULT_HIGHLIGHT_COLOR, style.highlightBold)]
+    : [title];
+  captionTitles.set(caption, { style, aspect, titles });
+  return titles;
 };
 
 const uploadBody = ({ pixels, units }: TitleRaster) => {
@@ -241,7 +274,7 @@ const isTitle = (item: VisualItem): item is TitleItem => item.type === 'title' &
 const titlesOf = (project: VideoProject, canvasHeight: number) => {
   const { width, height } = project.settings;
   const captions = project.captions?.enabled
-    ? project.captions.items.map((caption) => captionTitle(caption, project.captions!.style, width / height))
+    ? project.captions.items.flatMap((caption) => captionTitlesOf(caption, project.captions!.style, width / height))
     : [];
   const [own, ...sequences] = allTimelines(project).map((timeline) =>
     timeline.videoTracks.flatMap((track) => track.items),
@@ -339,7 +372,7 @@ export const viewRequest = async (project: VideoProject, compare = true, fill = 
       if (hasLook(item)) lookOverrides[item.id] = null;
     });
   } else if (editorItemId) {
-    lookOverrides[editorItemId] = liveLook(project, editorItemId, editor.adjustments);
+    lookOverrides[editorItemId] = liveLook(project, editorItemId, editor.previewOverride ?? editor.adjustments);
   }
   return {
     targetResolution: viewerResolution(project),
@@ -348,6 +381,7 @@ export const viewRequest = async (project: VideoProject, compare = true, fill = 
     useProxies,
     lookOverrides,
     scopePath: session?.path ?? null,
+    transparent: !program && showsCutout(editor),
   };
 };
 
@@ -366,8 +400,11 @@ export const playbackViewRequest = async (project: VideoProject) => ({
   adaptive: getVideo().playbackQuality === 'auto',
 });
 
+const SETTLE_MS = 250;
+
 let rendering = false;
 let queued = false;
+let refineTimer: ReturnType<typeof setTimeout> | null = null;
 let renderedInputs: Array<unknown> | null = null;
 let hiddenLayer: string | null = null;
 
@@ -387,7 +424,7 @@ const withoutHiddenLayer = reuseLast((project: VideoProject, hidden: string | nu
 
 const programInputs = () => {
   const { project, playhead, editorItemId, useProxies, playbackQuality, session } = getVideo();
-  const { adjustments, showOriginal, displaySize, selectedImage, isWaveformVisible, displayRevision } =
+  const { adjustments, previewOverride, showOriginal, displaySize, selectedImage, isWaveformVisible, displayRevision } =
     useEditorStore.getState();
   const settings = useSettingsStore.getState().appSettings;
   return [
@@ -400,6 +437,7 @@ const programInputs = () => {
     playbackQuality,
     session,
     adjustments,
+    previewOverride,
     showOriginal,
     displaySize,
     selectedImage?.path,
@@ -416,18 +454,52 @@ const programInputs = () => {
 const rendersInputs = (inputs: Array<unknown>) =>
   !!renderedInputs && renderedInputs.every((value, index) => value === inputs[index]);
 
-const renderOnce = async () => {
+const renderOnce = async (originals = false) => {
   const { project, playhead, isPlaying } = getVideo();
   if (!project || isPlaying || !isProgramView()) return;
   renderedInputs = programInputs();
   const view = await viewRequest(project);
   await withRevision(withoutHiddenLayer(project, hiddenLayer), (revision) =>
-    invoke(Invokes.VideoRenderFrame, { request: { revision, time: ticksToSeconds(playhead), view } }),
+    invoke(Invokes.VideoRenderFrame, {
+      request: { revision, time: ticksToSeconds(playhead), view: originals ? { ...view, useProxies: false } : view },
+    }),
   );
+};
+
+const renderSafely = (originals = false) =>
+  renderOnce(originals).catch((err) => {
+    renderedInputs = null;
+    notifyFrameError(err);
+  });
+
+const showsProxies = async (project: VideoProject, time: Ticks) => {
+  const media = visualItemsAt(project, time).flatMap(({ item }) =>
+    item.type === 'clip' ? [mediaOf(project, item.media)].filter((ref) => !!ref) : [],
+  );
+  return (
+    media.some((ref) => ref.kind === 'sequence') ||
+    hasReadyProxy(media.filter((ref) => ref.kind === 'video').map((ref) => ref.path))
+  );
+};
+
+const refineWithOriginals = async () => {
+  refineTimer = null;
+  const { project, playhead, isPlaying } = getVideo();
+  if (!project || isPlaying || rendering || !isProgramView() || !(await showsProxies(project, playhead))) return;
+  if (refineTimer || rendering) return;
+  rendering = true;
+  try {
+    await renderSafely(true);
+  } finally {
+    rendering = false;
+  }
+  if (queued) void requestProgramFrame();
 };
 
 export const requestProgramFrame = async (unlessRendered = false) => {
   if (unlessRendered && rendersInputs(programInputs())) return;
+  if (refineTimer) clearTimeout(refineTimer);
+  refineTimer = null;
   if (rendering) {
     queued = true;
     return;
@@ -436,12 +508,10 @@ export const requestProgramFrame = async (unlessRendered = false) => {
   try {
     do {
       queued = false;
-      await renderOnce().catch((err) => {
-        renderedInputs = null;
-        notifyFrameError(err);
-      });
+      await renderSafely();
     } while (queued);
   } finally {
     rendering = false;
   }
+  if (getVideo().useProxies) refineTimer = setTimeout(() => void refineWithOriginals(), SETTLE_MS);
 };

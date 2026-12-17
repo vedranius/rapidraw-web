@@ -1,16 +1,17 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+import type { ComponentProps, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useDndMonitor, useDroppable } from '@dnd-kit/core';
 import { useShallow } from 'zustand/react/shallow';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
+  AudioLines,
   AudioWaveform,
   Blend,
   Bookmark,
-  Camera,
   Captions,
+  ChartNoAxesColumn,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -29,16 +30,21 @@ import {
   Layers,
   Link2,
   Link2Off,
+  LocateFixed,
   Lock,
   LockOpen,
   Magnet,
   Maximize2,
+  MonitorPlay,
   Merge,
   PanelBottom,
+  Pencil,
   PanelLeft,
   PanelRight,
   Play,
+  RectangleVertical,
   Repeat,
+  Rows2,
   Rewind,
   Scissors,
   SkipBack,
@@ -62,7 +68,7 @@ import { OPTION_SEPARATOR, Option, Panel } from '../../../types/ui';
 import { ClipItem, TICKS_PER_SECOND, Ticks, TimelineItem, TrackKind, VideoProject } from '../../../types/video';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import TransitionMarker, { transitionCover } from './TransitionMarker';
-import { toggleSidePanel, toggleTimeline, useUIStore } from '../../../store/useUIStore';
+import { isLastOpenPanel, toggleSidePanel, toggleTimeline, useUIStore } from '../../../store/useUIStore';
 import {
   DEFAULT_PIXELS_PER_SECOND,
   editProject,
@@ -76,8 +82,9 @@ import {
   useProjectFps,
   useVideoStore,
 } from '../../../store/useVideoStore';
-import { editAudio, holdSeekResume, playInToOut, toggleLoop } from '../../../store/videoPlayback';
-import { exportFrame, nextFrame, previousFrame, toStart } from '../../../store/videoShortcuts';
+import { editAudio, holdSeekResume, normalizeLoudness, playInToOut, toggleLoop } from '../../../store/videoPlayback';
+import { LOUDNESS_TARGETS, formatLufs } from '../../../store/videoExport';
+import { nextFrame, previousFrame, toStart } from '../../../store/videoShortcuts';
 import { beatPathOf, loadBeats, useVideoBeats } from '../../../store/videoBeats';
 import { useDuckCurveSync } from '../../../store/videoDucking';
 import { editCaptions } from '../../../store/videoCaptions';
@@ -136,10 +143,13 @@ import {
   setTransitionDuration,
   slideItem,
   slipLinked,
+  splitChannels,
   trimItem,
   updateItem,
   updateTrack,
 } from '../../../utils/video/edit';
+import { shiftSelectedCaptions } from '../../../utils/video/captions';
+import { captionsFollowing, followFootage } from '../../../utils/video/captionFollow';
 import {
   allItems,
   hasLook,
@@ -152,6 +162,7 @@ import {
   sourceTimeOf,
 } from '../../../utils/video/model';
 import { matteRoles } from '../../../utils/video/matte';
+import { canSplitChannels } from '../../../utils/video/sound';
 import {
   formatRulerTime,
   formatTimecode,
@@ -167,10 +178,12 @@ import ItemView, { type ItemHandlers, type SlideInfo, type TrimInfo } from './It
 import GapLayer from './GapLayer';
 import Timecode, { PlayheadState, PlayheadTimecode, usePlayheadEffect } from './Timecode';
 import { LaneGuides, RulerMarkers } from './MarkerLayer';
-import { PlaybackMenuButton, preventFocus } from './PlaybackControls';
+import { PlaybackMenuButton, playbackOptions, preventFocus } from './PlaybackControls';
+import { OverflowBar, OverflowItem, OverflowMore, actionOption, flexProps, regionProps } from '../../ui/Overflow';
 import PlayButton from '../PlayButton';
 import TrackToggle from '../TrackToggle';
 import { RECORDING_CLASS } from '../RecordingBadge';
+import { revealMedia } from '../mediaPool/poolView';
 import {
   DRAG_THRESHOLD,
   HEADER_WIDTH,
@@ -194,7 +207,7 @@ import {
 } from './layout';
 import { snapSpan, snapTargets, snapTo, snapTolerance } from './snapping';
 import { beginDropPreview, draggedPaths, endDropPreview, isDropPreviewing, useDropPlan } from './drop';
-import { usePointerDrag } from './gestures';
+import { useInlineEdit, usePointerDrag } from './gestures';
 import type { VideoDragData } from '../EffectsPanel';
 import { montageMenu } from './montageMenu';
 import { useShortcut, useShortcuts } from '../../../hooks/useShortcuts';
@@ -212,6 +225,12 @@ const FIT_MARGIN = 48;
 const STRIP_STEP = 512;
 const SCROLL_STEP = 256;
 const REFLOW_MS = 150;
+const fitScale = (width: number, duration: Ticks) => Math.max(1, width - FIT_MARGIN) / ticksToSeconds(duration);
+let fittedProject: string | null = null;
+useVideoStore.subscribe((state, previous) => {
+  if (state.project?.id !== previous.project?.id) fittedProject = null;
+});
+
 const HEADER_BUTTON =
   'w-5 h-5 shrink-0 flex items-center justify-center rounded text-text-secondary hover:text-text-primary disabled:opacity-40 disabled:pointer-events-none';
 const HEADER_TOGGLE = 'w-5 h-5 shrink-0';
@@ -284,39 +303,80 @@ const ToolbarButton = memo(function ToolbarButton({
   );
 });
 
-function PanelToggles({ edge }: { edge: 'start' | 'end' }) {
+type ToolbarButtonProps = ComponentProps<typeof ToolbarButton>;
+
+const PRIORITY = {
+  zoomSlider: 1,
+  loop: 3,
+  marker: 4,
+  title: 5,
+  frameStep: 6,
+  skip: 7,
+  zoom: 8,
+  record: 9,
+  snapping: 10,
+  quality: 11,
+  panels: 13,
+  fit: 14,
+  delete: 15,
+  split: 16,
+};
+
+const buttonOption = (props: ToolbarButtonProps) => actionOption({ ...props, label: props.tooltip });
+
+function OverflowButton({ priority, ...props }: ToolbarButtonProps & { priority: number }) {
+  return (
+    <OverflowItem priority={priority} menu={() => [buttonOption(props)]}>
+      <ToolbarButton {...props} />
+    </OverflowItem>
+  );
+}
+
+function PanelToggles() {
   const { t } = useTranslation();
   const { leftPanel, rightPanel } = useUIStore(useShallow((state) => state.uiVisibility));
   const collapsed = useUIStore((state) => state.timelineCollapsed);
-  if (edge === 'start') {
-    return (
-      <div className="flex items-center gap-1 shrink-0 @max-[52rem]:hidden">
-        <ToolbarButton
-          icon={PanelLeft}
-          tooltip={leftPanel ? t('ui.bottomBar.tooltips.collapseLeft') : t('ui.bottomBar.tooltips.expandLeft')}
-          onClick={() => toggleSidePanel('left')}
-          shortcut="toggle_left_panel"
-        />
-        <div className="h-5 w-px bg-surface mx-1" />
-      </div>
-    );
-  }
+  const portrait = useUIStore((state) => state.videoLayout === 'portrait');
+  const leftLocked = useUIStore((state) => isLastOpenPanel(state, 'left'));
+  const rightLocked = useUIStore((state) => isLastOpenPanel(state, 'right'));
+  const left: ToolbarButtonProps = {
+    icon: PanelLeft,
+    tooltip: leftPanel ? t('ui.bottomBar.tooltips.collapseLeft') : t('ui.bottomBar.tooltips.expandLeft'),
+    onClick: () => toggleSidePanel('left'),
+    shortcut: 'toggle_left_panel',
+    disabled: leftLocked,
+  };
+  const bottom: ToolbarButtonProps = {
+    icon: PanelBottom,
+    tooltip: collapsed ? t('video.timeline.expand') : t('video.timeline.collapse'),
+    onClick: toggleTimeline,
+    shortcut: 'toggle_bottom_panel',
+  };
+  const right: ToolbarButtonProps = {
+    icon: PanelRight,
+    tooltip: rightPanel ? t('ui.bottomBar.tooltips.collapseRight') : t('ui.bottomBar.tooltips.expandRight'),
+    onClick: () => toggleSidePanel('right'),
+    shortcut: 'toggle_right_panel',
+    disabled: rightLocked,
+  };
+  const layout: ToolbarButtonProps = {
+    icon: RectangleVertical,
+    tooltip: t('video.timeline.portraitLayout'),
+    onClick: () => useUIStore.getState().setVideoLayout(portrait ? 'landscape' : 'portrait'),
+    isActive: portrait,
+  };
   return (
-    <div className="flex items-center gap-1 shrink-0 @max-[52rem]:hidden">
+    <OverflowItem
+      priority={PRIORITY.panels}
+      className="gap-1"
+      menu={() => [buttonOption(layout), buttonOption(left), buttonOption(bottom), buttonOption(right)]}
+    >
       <div className="h-5 w-px bg-surface mx-1" />
-      <ToolbarButton
-        icon={PanelBottom}
-        tooltip={collapsed ? t('video.timeline.expand') : t('video.timeline.collapse')}
-        onClick={toggleTimeline}
-        shortcut="toggle_bottom_panel"
-      />
-      <ToolbarButton
-        icon={PanelRight}
-        tooltip={rightPanel ? t('ui.bottomBar.tooltips.collapseRight') : t('ui.bottomBar.tooltips.expandRight')}
-        onClick={() => toggleSidePanel('right')}
-        shortcut="toggle_right_panel"
-      />
-    </div>
+      <ToolbarButton {...layout} />
+      <ToolbarButton {...left} />
+      <ToolbarButton {...bottom} />
+      <ToolbarButton {...right} />
+    </OverflowItem>
   );
 }
 
@@ -326,50 +386,43 @@ const Transport = memo(function Transport({ duration }: { duration: Ticks }) {
   const fps = useProjectFps();
   const toEnd = useCallback(() => setPlayhead(duration), [duration]);
   return (
-    <div className="flex items-center gap-1">
-      <ToolbarButton
+    <div className="shrink-0 flex items-center gap-1">
+      <OverflowButton
+        priority={PRIORITY.skip}
         icon={SkipBack}
         tooltip={t('video.timeline.toStart')}
         onClick={toStart}
         shortcut="video_go_start"
-        className="@max-[40rem]:hidden"
       />
-      <ToolbarButton
+      <OverflowButton
+        priority={PRIORITY.frameStep}
         icon={ChevronLeft}
         tooltip={t('video.timeline.previousFrame')}
         onClick={previousFrame}
         shortcut="video_prev_frame"
-        className="@max-[50rem]:hidden"
       />
       <PlayButton className="mx-1" />
-      <ToolbarButton
+      <OverflowButton
+        priority={PRIORITY.frameStep}
         icon={ChevronRight}
         tooltip={t('video.timeline.nextFrame')}
         onClick={nextFrame}
         shortcut="video_next_frame"
-        className="@max-[50rem]:hidden"
       />
-      <ToolbarButton
+      <OverflowButton
+        priority={PRIORITY.skip}
         icon={SkipForward}
         tooltip={t('video.timeline.toEnd')}
         onClick={toEnd}
         shortcut="video_go_end"
-        className="@max-[40rem]:hidden"
       />
-      <ToolbarButton
+      <OverflowButton
+        priority={PRIORITY.loop}
         icon={Repeat}
         tooltip={t('video.timeline.loop')}
         onClick={toggleLoop}
         isActive={loop}
         shortcut="video_loop"
-        className="@max-[30rem]:hidden"
-      />
-      <ToolbarButton
-        icon={Camera}
-        tooltip={t('video.frame.export')}
-        onClick={exportFrame}
-        shortcut="video_export_frame"
-        className="@max-[30rem]:hidden"
       />
       <Text as="span" variant={TextVariants.small} className="ml-2 flex items-center gap-1 whitespace-nowrap">
         <PlayheadTimecode fps={fps} className="text-text-primary" />
@@ -491,7 +544,7 @@ function PlayheadLine({
       />
       <div
         ref={lineRef}
-        className="absolute top-0 bottom-0 left-0 z-30 w-px -ml-[0.5px] bg-text-primary pointer-events-none will-change-transform"
+        className="absolute top-0 bottom-0 left-0 z-30 w-px -ml-[0.5px] bg-text-primary pointer-events-none will-change-transform shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-bg-primary)_65%,transparent),0_0_4px_color-mix(in_srgb,var(--color-bg-primary)_50%,transparent)]"
       />
     </>
   );
@@ -550,6 +603,7 @@ const TrackHeader = memo(function TrackHeader({
   hidden,
   muted,
   locked,
+  name,
   label,
   resize,
 }: {
@@ -561,24 +615,52 @@ const TrackHeader = memo(function TrackHeader({
   hidden: boolean;
   muted: boolean;
   locked: boolean;
+  name?: string;
   label: string;
   resize: ResizeHandlers;
 }) {
   const { t } = useTranslation();
+  const { showContextMenu } = useContextMenu();
+  const inlineEdit = useInlineEdit();
+  const [renaming, setRenaming] = useState(false);
   const toggle = (patch: Parameters<typeof updateTrack>[3], edit: typeof editAudio = editProject) =>
     edit((project) => updateTrack(project, kind, trackIndex, patch));
+  const rename = (value: string | null) => {
+    setRenaming(false);
+    const next = value?.trim() || undefined;
+    if (value !== null && next !== name) toggle({ name: next }, editAudio);
+  };
+  const openMenu = (event: React.MouseEvent) => {
+    event.preventDefault();
+    if (isNew) return;
+    showContextMenu(event.clientX, event.clientY, [
+      { icon: Pencil, label: t('video.timeline.renameTrack'), onClick: () => setRenaming(true) },
+    ]);
+  };
   return (
     <div
       className="sticky left-0 flex items-center gap-0.5 pl-2 pr-1.5 bg-bg-secondary border-r border-surface"
       style={{ width: HEADER_WIDTH, height }}
+      onContextMenu={openMenu}
     >
-      <Text
-        as="span"
-        variant={TextVariants.small}
-        className={clsx('flex-1 min-w-0 truncate font-medium', isNew && 'text-accent')}
-      >
-        {label}
-      </Text>
+      {renaming ? (
+        <input
+          {...inlineEdit(rename)}
+          defaultValue={name ?? ''}
+          placeholder={trackLabel({}, kind, trackIndex, t('video.timeline.main'))}
+          className="flex-1 min-w-0 h-5 px-1 rounded bg-bg-primary text-xs text-text-primary outline-hidden ring-1 ring-accent"
+        />
+      ) : (
+        <Text
+          as="span"
+          variant={TextVariants.small}
+          className={clsx('flex-1 min-w-0 truncate font-medium', isNew && 'text-accent')}
+          onDoubleClick={isNew ? undefined : () => setRenaming(true)}
+          data-tooltip={name}
+        >
+          {label}
+        </Text>
+      )}
       {!isNew && (
         <>
           {kind === 'video' ? (
@@ -632,7 +714,15 @@ const selectTransition = (id: string) => {
 
 const rowKey = (row: Row) => (row.isNew ? `new-${row.kind}-${row.trackIndex}` : `${row.kind}-${row.track.id}`);
 
-const CaptionHeader = memo(function CaptionHeader({ enabled, height }: { enabled: boolean; height: number }) {
+const CaptionHeader = memo(function CaptionHeader({
+  enabled,
+  follow,
+  height,
+}: {
+  enabled: boolean;
+  follow: boolean;
+  height: number;
+}) {
   const { t } = useTranslation();
   return (
     <div
@@ -651,7 +741,15 @@ const CaptionHeader = memo(function CaptionHeader({ enabled, height }: { enabled
       >
         {enabled ? <Eye size={12} /> : <EyeOff size={12} />}
       </TrackToggle>
-      <span className={HEADER_TOGGLE} />
+      <TrackToggle
+        tone="off"
+        active={!follow}
+        className={HEADER_TOGGLE}
+        onClick={() => editCaptions((captions) => ({ ...captions, follow: !follow ? undefined : false }))}
+        label={follow ? t('video.captions.stopFollowing') : t('video.captions.followClips')}
+      >
+        {follow ? <Link2 size={12} /> : <Link2Off size={12} />}
+      </TrackToggle>
       <span className={HEADER_TOGGLE} />
     </div>
   );
@@ -712,7 +810,7 @@ const SequencePath = memo(function SequencePath({ project }: { project: VideoPro
   const open = openSequences(project);
   if (open.length === 0) return null;
   return (
-    <div className="flex items-center gap-0.5 min-w-0 mr-1">
+    <div {...flexProps} className="flex items-center gap-0.5 min-w-20 mr-1 overflow-hidden">
       <ToolbarButton icon={ChevronLeft} tooltip={t('video.nesting.back')} onClick={leaveOne} />
       {[{ id: null, name: project.name }, ...open].map((entry, index) => (
         <div key={entry.id ?? 'root'} className="flex items-center gap-0.5 min-w-0">
@@ -741,7 +839,8 @@ const SplitButton = memo(function SplitButton({ project }: { project: VideoProje
     allItems(project).some((item) => s.playhead > item.start && s.playhead < itemEnd(item)),
   );
   return (
-    <ToolbarButton
+    <OverflowButton
+      priority={PRIORITY.split}
       icon={Scissors}
       tooltip={t('video.timeline.split')}
       onClick={splitAtPlayhead}
@@ -755,7 +854,8 @@ const MarkerButton = memo(function MarkerButton() {
   const { t } = useTranslation();
   const isOnMarker = useVideoStore((s) => !!s.project && !!markerAtPlayhead(s.project, s.playhead));
   return (
-    <ToolbarButton
+    <OverflowButton
+      priority={PRIORITY.marker}
       icon={Bookmark}
       tooltip={isOnMarker ? t('video.markers.remove') : t('video.markers.add')}
       onClick={toggleMarkerAtPlayhead}
@@ -778,7 +878,7 @@ type Interaction =
       additive: boolean;
       single: boolean;
     }
-  | { kind: 'trim' | 'roll'; id: string; edge: 'start' | 'end'; moved: boolean }
+  | { kind: 'trim' | 'roll'; id: string; edge: 'start' | 'end'; single: boolean; moved: boolean }
   | { kind: 'slip'; id: string; startX: number; moved: boolean }
   | { kind: 'slide'; id: string; startX: number; moved: boolean }
   | { kind: 'transition'; id: string; startX: number; side: number; duration: Ticks; moved: boolean }
@@ -915,7 +1015,10 @@ export default function Timeline() {
   });
 
   const draft = drag?.project ?? plan?.project ?? null;
-  const shown = draft ?? project;
+  const shown = useMemo(
+    () => (draft && project ? followFootage(project, draft, false) : (draft ?? project)),
+    [draft, project],
+  );
   const reflows = useLinger(!!plan || (!!drag && interactionRef.current?.kind === 'move'), REFLOW_MS);
   const layout = useMemo(
     () => (project ? computeLayout(project, spare, resize?.heights) : null),
@@ -948,7 +1051,7 @@ export default function Timeline() {
   const mattes = useMemo(() => matteRoles(shown?.videoTracks ?? []), [shown?.videoTracks]);
   const duration = shown ? sequenceDuration(shown) : 0;
   const contentWidth = Math.max(scroll.width, timeToX(duration, pps) + TRAILING_SPACE);
-  const fitPps = duration > 0 ? Math.max(1, scroll.width - FIT_MARGIN) / ticksToSeconds(duration) : MIN_PPS;
+  const fitPps = duration > 0 ? fitScale(scroll.width, duration) : MIN_PPS;
   const minPps = Math.min(MIN_PPS, fitPps);
 
   const fitSpare = useCallback(() => {
@@ -1148,6 +1251,18 @@ export default function Timeline() {
     if (duration > 0) zoomTo(fitPps, 0, 0);
   }, [duration, fitPps, zoomTo]);
 
+  const filled = project ? sequenceDuration(project) : 0;
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !projectId || filled <= 0 || fittedProject === projectId) return;
+    const width = el.clientWidth - HEADER_WIDTH;
+    if (width <= 0) return;
+    fittedProject = projectId;
+    setVideo({ pixelsPerSecond: Math.min(DEFAULT_PIXELS_PER_SECOND, fitScale(width, filled)) });
+    el.scrollLeft = 0;
+    updateScroll();
+  }, [projectId, filled, scroll.width, updateScroll]);
+
   const zoomOut = useCallback(() => zoomTo(pps / 1.5), [zoomTo, pps]);
   const zoomIn = useCallback(() => zoomTo(pps * 1.5), [zoomTo, pps]);
 
@@ -1210,7 +1325,7 @@ export default function Timeline() {
   const beginScrub = (event: ReactPointerEvent) => {
     if (event.button !== 0) return;
     event.stopPropagation();
-    capture(event);
+    startDrag(event);
     interactionRef.current = { kind: 'scrub' };
     holdSeekResume(true);
     setPlayhead(pointerTime(event.clientX));
@@ -1243,7 +1358,14 @@ export default function Timeline() {
           .filter((item) => item.start < to && itemEnd(item) > from)
           .map((item) => item.id),
       );
-    const touched = interaction.single ? hits : linkedIds(project, hits);
+    const lane = layout.captions;
+    const captionHits =
+      lane && lane.top < box.top + box.height && lane.top + lane.height > box.top
+        ? (project.captions?.items ?? [])
+            .filter((caption) => caption.start < to && caption.start + caption.duration > from)
+            .map((caption) => caption.id)
+        : [];
+    const touched = [...(interaction.single ? hits : linkedIds(project, hits)), ...captionHits];
     const next = [...interaction.base, ...touched.filter((id) => !interaction.base.includes(id))];
     const current = useVideoStore.getState().selection;
     if (next.length !== current.length || next.some((id, index) => id !== current[index])) {
@@ -1340,7 +1462,7 @@ export default function Timeline() {
     const edgeTime = edge === 'start' ? item.start : itemEnd(item);
     const rolls =
       event.altKey && rollEdit(project, item.id, edge, edgeTime, (other) => mediaDurationOf(project, other));
-    interactionRef.current = { kind: rolls ? 'roll' : 'trim', id: item.id, edge, moved: false };
+    interactionRef.current = { kind: rolls ? 'roll' : 'trim', id: item.id, edge, single: event.shiftKey, moved: false };
     if (!selection.includes(item.id)) selectItems([item.id], false);
   };
 
@@ -1378,11 +1500,21 @@ export default function Timeline() {
           : row.kind === 'video' && row.trackIndex === 0 && item.type !== 'clip'
             ? null
             : { kind, trackIndex: row.trackIndex, start };
-    const chosen = target ?? (ids.length > 1 ? own : null);
+    const chosen = target ?? (ids.filter((member) => locateItem(base, member)).length > 1 ? own : null);
     const moved = chosen && moveItems(base, ids, id, chosen, pointerTime(clientX));
     if (!moved) return null;
     const placed = locateItem(moved, id)?.item;
-    return { project: moved, snap: placed && (placed.start === snap || itemEnd(placed) === snap) ? snap : null };
+    const following = placed ? captionsFollowing(base, moved) : new Set<string>();
+    return {
+      project: placed
+        ? shiftSelectedCaptions(
+            moved,
+            ids.filter((member) => !following.has(member)),
+            placed.start - item.start,
+          )
+        : moved,
+      snap: placed && (placed.start === snap || itemEnd(placed) === snap) ? snap : null,
+    };
   };
 
   const trimmedProject = (
@@ -1390,15 +1522,15 @@ export default function Timeline() {
     interaction: Extract<Interaction, { kind: 'trim' | 'roll' }>,
     clientX: number,
   ): Preview | null => {
-    const { id, edge } = interaction;
+    const { id, edge, single } = interaction;
     if (!locateItem(base, id)) return null;
-    const targets = snapTargets(base, linkedIds(base, [id]));
+    const targets = snapTargets(base, single ? [id] : linkedIds(base, [id]));
     const { time, snap } = snapTo(snapTicks(pointerTime(clientX), base.settings.fps), targets, snapTolerance(pps));
     const durations = (other: TimelineItem) => mediaDurationOf(base, other);
     const trimmed =
       interaction.kind === 'roll'
         ? rollEdit(base, id, edge, time, durations)
-        : trimItem(base, id, edge, time, durations);
+        : trimItem(base, id, edge, time, durations, single, true);
     const item = trimmed && locateItem(trimmed, id)?.item;
     if (!trimmed || !item) return null;
     return { project: trimmed, snap: (edge === 'start' ? item.start : itemEnd(item)) === snap ? snap : null };
@@ -1567,7 +1699,11 @@ export default function Timeline() {
     };
     const ref = 'media' in item ? mediaOf(project, item.media) : null;
     const info = infoOf(item);
-    const hasAudio = item.type === 'clip' && !!info?.hasAudio && !info.isStill;
+    const carriesAudio = (target: TimelineItem) => {
+      const targetInfo = infoOf(target);
+      return target.type === 'clip' && !!targetInfo?.hasAudio && !targetInfo.isStill;
+    };
+    const hasAudio = carriesAudio(item);
     const detached =
       item.type === 'clip' &&
       linkedIds(project, [item.id]).some((id) => {
@@ -1585,6 +1721,14 @@ export default function Timeline() {
       editProject((current) => updateItem<TimelineItem>(current, item.id, update));
     const sharedLook = hasLook(item) && item.look && lookUsers(project, item.look).length > 1;
     const muted = 'muted' in item && item.muted;
+    const audible = targets.filter((id) => {
+      const target = locateItem(project, id)?.item;
+      return (
+        (target?.type === 'audio' && !target.muted) ||
+        (target?.type === 'clip' && !target.muted && !target.freeze && carriesAudio(target))
+      );
+    });
+    const waveformHidden = (item.type === 'clip' || item.type === 'audio') && !!item.hideWaveform;
 
     const structure: Array<Option> = [
       {
@@ -1736,6 +1880,16 @@ export default function Timeline() {
             },
           ]
         : []),
+      ...(canSplitChannels(item, info) && !(item.type === 'clip' && muted)
+        ? [
+            {
+              icon: Rows2,
+              label: t('video.timeline.splitChannels'),
+              disabled: !single,
+              onClick: () => editProject((current) => splitChannels(current, item.id)),
+            },
+          ]
+        : []),
       ...(linkedIds(project, [item.id]).length > 1
         ? [{ icon: Link2Off, label: t('video.timeline.unlink'), onClick: unlinkSelection }]
         : []),
@@ -1747,6 +1901,19 @@ export default function Timeline() {
               label: muted ? t('video.clip.unmute') : t('video.clip.mute'),
               disabled: !single,
               onClick: () => patch({ muted: !muted } as Partial<TimelineItem>),
+            },
+          ]
+        : []),
+      ...(audible.includes(item.id)
+        ? [
+            {
+              icon: ChartNoAxesColumn,
+              label: t('video.timeline.normalizeLoudness'),
+              submenu: LOUDNESS_TARGETS.flatMap(({ lufs }) =>
+                lufs === null
+                  ? []
+                  : [{ label: formatLufs(lufs), onClick: () => void normalizeLoudness(audible, lufs) }],
+              ),
             },
           ]
         : []),
@@ -1773,7 +1940,21 @@ export default function Timeline() {
             },
           ]
         : []),
+      ...((hasAudio && !detached) || item.type === 'audio'
+        ? [
+            {
+              icon: AudioLines,
+              label: waveformHidden ? t('video.timeline.showWaveform') : t('video.timeline.hideWaveform'),
+              disabled: !single,
+              onClick: () => patch({ hideWaveform: waveformHidden ? undefined : true } as Partial<TimelineItem>),
+            },
+          ]
+        : []),
     ];
+
+    const locate: Array<Option> = ref
+      ? [{ icon: LocateFixed, label: t('video.timeline.revealInMedia'), onClick: () => revealMedia(ref.id) }]
+      : [];
 
     const remove: Array<Option> = [
       {
@@ -1799,7 +1980,7 @@ export default function Timeline() {
     showContextMenu(
       event.clientX,
       event.clientY,
-      [structure, clipboard, adjustments, time, audio, montageMenu(t), remove]
+      [structure, clipboard, adjustments, time, audio, montageMenu(t), locate, remove]
         .filter((group) => group.length > 0)
         .flatMap((group, index) => (index === 0 ? group : [{ type: OPTION_SEPARATOR }, ...group])),
     );
@@ -1891,272 +2072,293 @@ export default function Timeline() {
     resizeTransition: (event, item, side) => beginTransition(event, item, side),
   };
 
+  const titleButton: ToolbarButtonProps = {
+    icon: Type,
+    tooltip: t('video.timeline.addTitle'),
+    onClick: addTitle,
+    shortcut: 'video_add_title',
+  };
+
   return (
     <div className="flex flex-col h-full select-none">
-      <div
+      <OverflowBar
         className={clsx(
-          '@container h-10 shrink-0 flex items-center gap-1 px-2 border-b transition-colors',
+          'h-10 shrink-0 flex items-center gap-1 px-2 border-b transition-colors',
           collapsed ? 'border-transparent' : 'border-surface',
         )}
       >
-        <div className="flex-1 flex items-center gap-1 h-8">
-          <PanelToggles edge="start" />
+        <div {...regionProps} className="flex-1 flex items-center gap-1 h-8">
           <SequencePath project={shown} />
           <SplitButton project={shown} />
-          <ToolbarButton
+          <OverflowButton
+            priority={PRIORITY.delete}
             icon={Trash2}
             tooltip={t('video.timeline.delete')}
             onClick={deleteSelected}
             disabled={selection.length === 0 && !gapSelected}
             shortcut="video_delete"
           />
-          <div className="flex-1 flex flex-wrap items-center gap-1 h-8 min-w-0 overflow-hidden before:h-8 before:-mr-1 before:content-['']">
+          <OverflowItem priority={PRIORITY.title} className="gap-1" menu={() => [buttonOption(titleButton)]}>
             <div className="h-5 w-px bg-surface mx-1" />
-            <ToolbarButton
-              icon={Type}
-              tooltip={t('video.timeline.addTitle')}
-              onClick={addTitle}
-              shortcut="video_add_title"
-            />
-            <MarkerButton />
-          </div>
+            <ToolbarButton {...titleButton} />
+          </OverflowItem>
+          <MarkerButton />
         </div>
         <Transport duration={duration} />
-        <div className="flex-1 flex items-center gap-1 h-8">
-          <div className="flex-1 flex flex-row-reverse flex-wrap items-center gap-1 h-8 min-w-0 overflow-hidden before:h-8 before:-ml-1 before:content-['']">
-            <ToolbarButton
-              icon={Maximize2}
-              tooltip={t('video.timeline.fit')}
-              onClick={zoomToFit}
-              shortcut="video_zoom_fit"
-            />
-            <div className="flex items-center gap-1 @max-[59rem]:hidden">
-              <ToolbarButton
-                icon={ZoomOut}
-                tooltip={t('video.timeline.zoomOut')}
-                onClick={zoomOut}
-                shortcut="video_zoom_out"
-              />
-              <input
-                type="range"
-                min={Math.log(minPps)}
-                max={Math.log(MAX_PPS)}
-                step={0.01}
-                value={Math.log(pps)}
-                onChange={(e) => zoomTo(Math.exp(parseFloat(e.target.value)))}
-                onDoubleClick={() => zoomTo(DEFAULT_PIXELS_PER_SECOND)}
-                onMouseUp={(e) => e.currentTarget.blur()}
-                className="w-24 h-1.5 shrink-0 appearance-none bg-surface rounded-full cursor-pointer slider-input @max-[71rem]:hidden"
-                aria-label={t('video.timeline.zoom')}
-              />
-              <ToolbarButton
-                icon={ZoomIn}
-                tooltip={t('video.timeline.zoomIn')}
-                onClick={zoomIn}
-                shortcut="video_zoom_in"
-              />
-            </div>
-            <div className="h-5 w-px bg-surface mx-1" />
-            <ToolbarButton
-              icon={Magnet}
-              tooltip={t('video.timeline.snapping')}
-              onClick={toggleSnapping}
-              isActive={snapping}
-              shortcut="video_toggle_snapping"
-            />
-            <ToolbarButton
-              icon={CircleDot}
-              tooltip={recordKeyframes ? t('video.keyframes.stopRecording') : t('video.keyframes.record')}
-              onClick={toggleRecordKeyframes}
-              isActive={recordKeyframes}
-              activeClassName={RECORDING_CLASS}
-              shortcut="video_record_keyframes"
-            />
+        <div {...regionProps} className="flex-1 flex items-center justify-end gap-1 h-8">
+          <OverflowItem
+            priority={PRIORITY.quality}
+            menu={() => [
+              { icon: MonitorPlay, label: t('video.timeline.playbackSettings'), submenu: playbackOptions(t) },
+            ]}
+          >
             <PlaybackMenuButton />
-          </div>
-          <PanelToggles edge="end" />
+          </OverflowItem>
+          <OverflowButton
+            priority={PRIORITY.record}
+            icon={CircleDot}
+            tooltip={recordKeyframes ? t('video.keyframes.stopRecording') : t('video.keyframes.record')}
+            onClick={toggleRecordKeyframes}
+            isActive={recordKeyframes}
+            activeClassName={RECORDING_CLASS}
+            shortcut="video_record_keyframes"
+          />
+          <OverflowButton
+            priority={PRIORITY.snapping}
+            icon={Magnet}
+            tooltip={t('video.timeline.snapping')}
+            onClick={toggleSnapping}
+            isActive={snapping}
+            shortcut="video_toggle_snapping"
+          />
+          <div className="h-5 w-px bg-surface mx-1" />
+          <OverflowButton
+            priority={PRIORITY.zoom}
+            icon={ZoomOut}
+            tooltip={t('video.timeline.zoomOut')}
+            onClick={zoomOut}
+            shortcut="video_zoom_out"
+          />
+          <OverflowItem priority={PRIORITY.zoomSlider}>
+            <input
+              type="range"
+              min={Math.log(minPps)}
+              max={Math.log(MAX_PPS)}
+              step={0.01}
+              value={Math.log(pps)}
+              onChange={(e) => zoomTo(Math.exp(parseFloat(e.target.value)))}
+              onDoubleClick={() => zoomTo(DEFAULT_PIXELS_PER_SECOND)}
+              onMouseUp={(e) => e.currentTarget.blur()}
+              className="w-24 h-1.5 shrink-0 appearance-none bg-surface rounded-full cursor-pointer slider-input"
+              aria-label={t('video.timeline.zoom')}
+            />
+          </OverflowItem>
+          <OverflowButton
+            priority={PRIORITY.zoom}
+            icon={ZoomIn}
+            tooltip={t('video.timeline.zoomIn')}
+            onClick={zoomIn}
+            shortcut="video_zoom_in"
+          />
+          <OverflowButton
+            priority={PRIORITY.fit}
+            icon={Maximize2}
+            tooltip={t('video.timeline.fit')}
+            onClick={zoomToFit}
+            shortcut="video_zoom_fit"
+          />
+          <PanelToggles />
+          <OverflowMore className="w-8 h-8" />
         </div>
-      </div>
+      </OverflowBar>
 
-      <div
-        ref={(node) => {
-          scrollRef.current = node;
-          setDropRef(node);
-        }}
-        className={clsx(
-          'relative flex-1 min-h-0 overflow-auto custom-scrollbar transition-[opacity,visibility] duration-300 ease-in-out',
-          collapsed && 'opacity-0 invisible',
-        )}
-        onScroll={updateScroll}
-      >
-        <div className="relative" style={{ width: contentWidth + HEADER_WIDTH, minHeight: '100%' }}>
-          <div className="sticky top-0 z-50 flex bg-bg-secondary" style={{ height: RULER_HEIGHT }}>
-            <RangeButtons />
-            <div
-              className="relative flex-1 border-b border-surface cursor-ew-resize"
-              onPointerDown={beginScrub}
-              onContextMenu={openRulerMenu}
-            >
-              <Ruler duration={duration} pps={pps} scroll={scroll} />
-              <RulerMarkers
-                markers={shown.markers}
-                range={shown.range ?? null}
-                fps={shown.settings.fps}
-                pps={pps}
-                timeAt={pointerTime}
-              />
-              <PlayheadHead pps={pps} />
-            </div>
-          </div>
-
-          <div className="relative flex" style={{ height: view.height }}>
-            <div className="sticky left-0 z-40 shrink-0 bg-bg-secondary" style={{ width: HEADER_WIDTH }}>
-              {view.captions && (
-                <div className="absolute left-0" style={{ top: view.captions.top }}>
-                  <CaptionHeader enabled={shown.captions?.enabled ?? false} height={view.captions.height} />
-                </div>
-              )}
-              {view.rows.map((row) => (
-                <div
-                  key={rowKey(row)}
-                  className={clsx('absolute left-0', row.isNew && 'z-10')}
-                  style={{ top: row.top }}
-                >
-                  <TrackHeader
-                    kind={row.kind}
-                    trackIndex={row.trackIndex}
-                    trackId={row.track.id}
-                    height={row.height}
-                    isNew={!!row.isNew}
-                    hidden={row.track.hidden}
-                    muted={row.track.muted}
-                    locked={row.track.locked}
-                    label={trackLabel(row.kind, row.trackIndex, t('video.timeline.main'))}
-                    resize={resizeHandlers}
-                  />
-                </div>
-              ))}
-            </div>
-            <div
-              ref={lanesRef}
-              data-lane
-              className={clsx(
-                'relative flex-1',
-                reflows &&
-                  '[&_[data-item]:not([data-ghost])]:transition-[left] [&_[data-item]:not([data-ghost])]:duration-150',
-              )}
-              onPointerDown={beginEmpty}
-            >
-              <LaneGuides markers={shown.markers} range={shown.range ?? null} pps={pps} />
-              {view.captions && (
-                <CaptionLane
-                  captions={shown.captions}
+      <div className="relative flex-1 min-h-0">
+        <div
+          ref={(node) => {
+            scrollRef.current = node;
+            setDropRef(node);
+          }}
+          className={clsx(
+            'absolute inset-0 overflow-auto custom-scrollbar transition-[opacity,visibility] duration-300 ease-in-out',
+            collapsed && 'opacity-0 invisible',
+          )}
+          onScroll={updateScroll}
+        >
+          <div className="relative" style={{ width: contentWidth + HEADER_WIDTH, minHeight: '100%' }}>
+            <div className="sticky top-0 z-50 flex bg-bg-secondary" style={{ height: RULER_HEIGHT }}>
+              <RangeButtons />
+              <div
+                className="relative flex-1 border-b border-surface cursor-ew-resize"
+                onPointerDown={beginScrub}
+                onContextMenu={openRulerMenu}
+              >
+                <Ruler duration={duration} pps={pps} scroll={scroll} />
+                <RulerMarkers
+                  markers={shown.markers}
+                  range={shown.range ?? null}
                   fps={shown.settings.fps}
                   pps={pps}
-                  top={view.captions.top}
-                  height={view.captions.height}
                   timeAt={pointerTime}
-                  onSnap={setCaptionSnap}
                 />
-              )}
-              {view.rows.map((row) => (
-                <div
-                  key={rowKey(row)}
-                  className={clsx(
-                    'absolute left-0 right-0 rounded-md',
-                    row.isNew
-                      ? 'z-30 bg-bg-secondary bg-linear-to-b from-accent/5 to-accent/5 ring-1 ring-inset ring-accent/40'
-                      : isMainRow(row)
-                        ? 'bg-bg-primary/60'
-                        : 'bg-bg-primary/30',
-                    row.track.hidden && 'opacity-40',
-                  )}
-                  style={{ top: row.top, height: row.height }}
-                  data-lane
-                >
-                  {isMainRow(row) && <GapLayer project={shown} pps={pps} />}
-                  {row.track.items.map((item, index) => {
-                    const span = spanFor(row, item, index);
-                    const { left, width } = spanBox(span.start, span.end, pps);
-                    const isSelected = selection.includes(item.id);
-                    const isGhost = ghosts.has(item.id);
-                    const offscreen = left > scroll.end + margin || left + width < scroll.start - margin;
-                    if (offscreen && !isSelected && !isGhost && !interacting.includes(item.id)) return null;
-                    const ref = 'media' in item ? mediaOf(shown, item.media) : null;
-                    const covers = isMainRow(row) ? row.track.items : null;
-                    return (
-                      <ItemView
-                        key={item.id}
-                        item={item}
-                        path={ref?.path ?? null}
-                        name={ref?.name}
-                        info={ref ? media[ref.path] : undefined}
-                        analysis={ref && item.type === 'audio' ? beatAnalyses[ref.path] : undefined}
-                        left={left}
-                        width={width}
-                        stripFrom={item.type === 'clip' ? Math.min(width, Math.max(0, stripStart - left)) : 0}
-                        stripTo={item.type === 'clip' ? Math.min(width, Math.max(0, stripEnd - left)) : 0}
-                        height={row.height}
-                        pps={pps}
-                        isSelected={isSelected}
-                        isPartner={isSelected && !leaders.has(item.id)}
-                        isGhost={isGhost}
-                        isSlipping={slipping === item.id}
-                        slide={sliding === item.id && project ? slideOf(project, shown, item.id) : null}
-                        trim={
-                          trimming?.id === item.id && project ? trimOf(project, shown, item.id, trimming.edge) : null
-                        }
-                        isLinked={!!item.link && paired.has(item.link)}
-                        isLocked={row.track.locked}
-                        matte={mattes.get(item.id)}
-                        coverStart={covers ? transitionCover(transitionOverlap(covers, index, frame), pps) : 0}
-                        coverEnd={covers ? transitionCover(transitionOverlap(covers, index + 1, frame), pps) : 0}
-                        dropEdge={plan?.edge?.item === item.id ? plan.edge.edge : null}
-                        handlers={itemHandlers}
-                      />
-                    );
-                  })}
-                  {isMainRow(row) &&
-                    row.track.items.map((item, index) => {
-                      const overlap = transitionOverlap(row.track.items, index, frame);
-                      if (item.type !== 'clip' || overlap === 0) return null;
+                <PlayheadHead pps={pps} />
+              </div>
+            </div>
+
+            <div className="relative flex" style={{ height: view.height }}>
+              <div className="sticky left-0 z-40 shrink-0 bg-bg-secondary" style={{ width: HEADER_WIDTH }}>
+                {view.captions && (
+                  <div className="absolute left-0" style={{ top: view.captions.top }}>
+                    <CaptionHeader
+                      enabled={shown.captions?.enabled ?? false}
+                      follow={shown.captions?.follow !== false}
+                      height={view.captions.height}
+                    />
+                  </div>
+                )}
+                {view.rows.map((row) => (
+                  <div
+                    key={rowKey(row)}
+                    className={clsx('absolute left-0', row.isNew && 'z-10')}
+                    style={{ top: row.top }}
+                  >
+                    <TrackHeader
+                      kind={row.kind}
+                      trackIndex={row.trackIndex}
+                      trackId={row.track.id}
+                      height={row.height}
+                      isNew={!!row.isNew}
+                      hidden={row.track.hidden}
+                      muted={row.track.muted}
+                      locked={row.track.locked}
+                      name={row.track.name}
+                      label={trackLabel(row.track, row.kind, row.trackIndex, t('video.timeline.main'))}
+                      resize={resizeHandlers}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div
+                ref={lanesRef}
+                data-lane
+                className={clsx(
+                  'relative flex-1',
+                  reflows &&
+                    '[&_[data-item]:not([data-ghost])]:transition-[left] [&_[data-item]:not([data-ghost])]:duration-150',
+                )}
+                onPointerDown={beginEmpty}
+              >
+                <LaneGuides markers={shown.markers} range={shown.range ?? null} pps={pps} />
+                {view.captions && (
+                  <CaptionLane
+                    captions={shown.captions}
+                    fps={shown.settings.fps}
+                    pps={pps}
+                    top={view.captions.top}
+                    height={view.captions.height}
+                    timeAt={pointerTime}
+                    onSnap={setCaptionSnap}
+                  />
+                )}
+                {view.rows.map((row) => (
+                  <div
+                    key={rowKey(row)}
+                    className={clsx(
+                      'absolute left-0 right-0 rounded-md',
+                      row.isNew
+                        ? 'z-30 bg-bg-secondary bg-linear-to-b from-accent/5 to-accent/5 ring-1 ring-inset ring-accent/40'
+                        : isMainRow(row)
+                          ? 'bg-bg-primary/60'
+                          : 'bg-bg-primary/30',
+                      row.track.hidden && 'opacity-40',
+                    )}
+                    style={{ top: row.top, height: row.height }}
+                    data-lane
+                  >
+                    {!row.isNew && <GapLayer project={shown} at={row} pps={pps} />}
+                    {row.track.items.map((item, index) => {
+                      const span = spanFor(row, item, index);
+                      const { left, width } = spanBox(span.start, span.end, pps);
+                      const isSelected = selection.includes(item.id);
+                      const isGhost = ghosts.has(item.id);
+                      const offscreen = left > scroll.end + margin || left + width < scroll.start - margin;
+                      if (offscreen && !isSelected && !isGhost && !interacting.includes(item.id)) return null;
+                      const ref = 'media' in item ? mediaOf(shown, item.media) : null;
+                      const covers = isMainRow(row) ? row.track.items : null;
                       return (
-                        <TransitionMarker
-                          key={`transition-${item.id}`}
+                        <ItemView
+                          key={item.id}
                           item={item}
-                          overlap={overlap}
+                          path={ref?.path ?? null}
+                          name={ref?.name}
+                          info={ref ? media[ref.path] : undefined}
+                          analysis={ref && item.type === 'audio' ? beatAnalyses[ref.path] : undefined}
+                          left={left}
+                          width={width}
+                          stripFrom={'media' in item ? Math.min(width, Math.max(0, stripStart - left)) : 0}
+                          stripTo={'media' in item ? Math.min(width, Math.max(0, stripEnd - left)) : 0}
+                          height={row.height}
                           pps={pps}
-                          isSelected={selection.includes(item.id)}
-                          isTarget={plan?.cut === item.id}
-                          onSelect={selectTransition}
-                          onResize={itemHandlers.resizeTransition}
+                          isSelected={isSelected}
+                          isPartner={isSelected && !leaders.has(item.id)}
+                          isGhost={isGhost}
+                          isSlipping={slipping === item.id}
+                          slide={sliding === item.id && project ? slideOf(project, shown, item.id) : null}
+                          trim={
+                            trimming?.id === item.id && project ? trimOf(project, shown, item.id, trimming.edge) : null
+                          }
+                          isLinked={!!item.link && paired.has(item.link)}
+                          isLocked={row.track.locked}
+                          matte={mattes.get(item.id)}
+                          coverStart={covers ? transitionCover(transitionOverlap(covers, index, frame), pps) : 0}
+                          coverEnd={covers ? transitionCover(transitionOverlap(covers, index + 1, frame), pps) : 0}
+                          dropEdge={plan?.edge?.item === item.id ? plan.edge.edge : null}
+                          handlers={itemHandlers}
                         />
                       );
                     })}
-                </div>
-              ))}
-              {snap !== null && (
-                <div
-                  className="absolute top-0 bottom-0 z-30 w-px -ml-px bg-accent shadow-[0_0_6px] shadow-accent pointer-events-none"
-                  style={{ left: Math.max(1, timeToX(snap, pps)) }}
+                    {isMainRow(row) &&
+                      row.track.items.map((item, index) => {
+                        const overlap = transitionOverlap(row.track.items, index, frame);
+                        if (item.type !== 'clip' || overlap === 0) return null;
+                        return (
+                          <TransitionMarker
+                            key={`transition-${item.id}`}
+                            item={item}
+                            overlap={overlap}
+                            pps={pps}
+                            isSelected={selection.includes(item.id)}
+                            isTarget={plan?.cut === item.id}
+                            onSelect={selectTransition}
+                            onResize={itemHandlers.resizeTransition}
+                          />
+                        );
+                      })}
+                  </div>
+                ))}
+                {snap !== null && (
+                  <div
+                    className="absolute top-0 bottom-0 z-30 w-px -ml-px bg-accent shadow-[0_0_6px] shadow-accent pointer-events-none"
+                    style={{ left: Math.max(1, timeToX(snap, pps)) }}
+                  />
+                )}
+                {marquee && (
+                  <div
+                    className="absolute z-30 rounded-sm border border-accent bg-accent/10 pointer-events-none"
+                    style={marquee}
+                  />
+                )}
+                <PlayheadLine
+                  pps={pps}
+                  scrollRef={scrollRef}
+                  visibleRef={visibleRef}
+                  onFollow={followPlayhead}
+                  onPointerDown={beginScrub}
                 />
-              )}
-              {marquee && (
-                <div
-                  className="absolute z-30 rounded-sm border border-accent bg-accent/10 pointer-events-none"
-                  style={marquee}
-                />
-              )}
-              <PlayheadLine
-                pps={pps}
-                scrollRef={scrollRef}
-                visibleRef={visibleRef}
-                onFollow={followPlayhead}
-                onPointerDown={beginScrub}
-              />
+              </div>
             </div>
           </div>
         </div>
+        <div className="absolute inset-y-0 -left-px w-0.5 bg-bg-secondary pointer-events-none" />
       </div>
     </div>
   );

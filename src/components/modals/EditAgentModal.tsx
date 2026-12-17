@@ -1,3 +1,4 @@
+/* eslint-disable i18next/no-literal-string -- rapidraw-web panel, English only for now */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
@@ -411,9 +412,8 @@ export default function EditAgentModal({
     const pathsToSnapshot = Array.from(
       new Set([...sessionPaths, ...(selectedImage?.path ? [selectedImage.path] : [])]),
     );
-    let currentSnapshot: unknown = null;
     try {
-      currentSnapshot = await snapshotPaths(pathsToSnapshot);
+      const currentSnapshot = await snapshotPaths(pathsToSnapshot);
       setSnapshot(currentSnapshot);
       setSnapshotPathsList(pathsToSnapshot);
     } catch {
@@ -423,7 +423,7 @@ export default function EditAgentModal({
       setSnapshotPathsList([]);
     }
 
-    let planToRun: AgentPlanResponse | null = null;
+    let planToRun: AgentPlanResponse | null;
     try {
       const liveContext = await buildAgentContext(sessionPaths);
       setContext(liveContext);

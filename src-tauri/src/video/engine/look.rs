@@ -12,7 +12,7 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
 use crate::decode::white_balance::WhiteBalance;
 use crate::effects::motion_blur::{Shutter, shutter};
-use crate::masks::generation::MaskDefinition;
+use crate::masks::generation::{MaskContent, MaskDefinition, MaskSpace};
 use crate::render::adjustment_utils::hydrate_adjustments;
 use crate::render::gpu::compute::Slot;
 use crate::render::gpu::context::GpuContext;
@@ -21,13 +21,16 @@ use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::options::RenderOptions;
 use crate::render::source::{RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
-use crate::retouch::stamps::{StampCache, StampSpace};
+use crate::retouch::clone_heal::stroke_anchor;
+use crate::retouch::live::{LiveSpace, is_tracked};
 use crate::video::compose::ColorKey;
-use crate::video::engine::range_masks::{self, MaskSpace, RangeMasks};
+use crate::video::engine::range_masks::{self, RangeMasks};
+use crate::video::engine::temporal::Denoise;
+use crate::video::geometry::{cell_crop, scaling, shift, similarity};
 use crate::video::hash_of;
-use crate::video::model::{Animated, Keyframe, TICKS_PER_SECOND};
+use crate::video::model::{Animated, Keyframe, ticks};
 use crate::video::tracking::{Follow, MotionTrack, TrackWarp};
-use crate::video::vision::Homography;
+use crate::video::vision::{Homography, Similarity};
 
 pub struct Look {
     pub json: Value,
@@ -56,7 +59,6 @@ pub struct MaskCache {
     bitmaps: Arc<Vec<GrayImage>>,
     cutout: Option<Cutout>,
     ranges: Option<RangeMasks>,
-    stamps: StampCache,
 }
 
 impl MaskCache {
@@ -132,6 +134,7 @@ fn upload_masks(
                 format: wgpu::TextureFormat::Rg8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
             wgpu::util::TextureDataOrder::MipMajor,
             &data,
@@ -151,6 +154,57 @@ fn union(bitmaps: Vec<&GrayImage>) -> Option<GrayImage> {
     Some(alpha)
 }
 
+pub fn cutout_of<'a>(
+    context: &GpuContext,
+    (width, height): (u32, u32),
+    masks: impl Iterator<Item = (&'a MaskDefinition, &'a Value, Option<&'a GrayImage>)>,
+    ranges: Option<&mut RangeMasks>,
+) -> Option<Cutout> {
+    let (mut plain, mut keyed, mut whole, mut key) = (Vec::new(), Vec::new(), false, None);
+    let mut per_frame = (0u32, 0u32);
+    for (index, (definition, json, bitmap)) in masks.enumerate() {
+        if !is_cutout(json) {
+            continue;
+        }
+        let bit = ranges
+            .as_ref()
+            .and_then(|ranges| ranges.layer_of(index))
+            .map_or(0, |layer| 1 << layer);
+        match (color_key(json), bitmap) {
+            (Some(found), Some(bitmap)) => {
+                key = key.or(Some(found));
+                keyed.push(bitmap);
+                per_frame.1 |= bit;
+            }
+            (Some(found), None) if definition.visible && definition.sub_masks.is_empty() => {
+                key = key.or(Some(found));
+                whole = true;
+            }
+            (None, Some(bitmap)) => {
+                plain.push(bitmap);
+                per_frame.0 |= bit;
+            }
+            _ => {}
+        }
+    }
+    let plain = union(plain);
+    let keyed = if whole {
+        Some(GrayImage::from_pixel(width, height, Luma([255])))
+    } else {
+        union(keyed)
+    };
+    (plain.is_some() || keyed.is_some()).then(|| {
+        let base = upload_masks(context, (width, height), plain.as_ref(), keyed.as_ref());
+        Cutout {
+            masks: match ranges.filter(|_| per_frame != (0, 0)) {
+                Some(ranges) => ranges.cut_out(context, base, per_frame),
+                None => base,
+            },
+            key: keyed.as_ref().and(key),
+        }
+    })
+}
+
 pub struct LookTarget<'a> {
     pub path: &'a str,
     pub is_raw: bool,
@@ -160,8 +214,81 @@ pub struct LookTarget<'a> {
     pub white_balance: Option<WhiteBalance>,
     pub maps: &'a [(&'static str, String)],
     pub follows: &'a [(String, Follow)],
-    pub stamps: bool,
+    pub retouch: bool,
     pub footage: bool,
+    pub view: FrameView,
+    pub grain_frame: u64,
+    pub noise_key: u64,
+}
+
+const GRAIN_SPAN: u64 = 4096;
+
+pub fn has_grain(json: &Value) -> bool {
+    json["grainAmount"]
+        .as_f64()
+        .is_some_and(|amount| amount > 0.0)
+}
+
+fn grain_shift(frame: u64) -> [f32; 2] {
+    let mut z = frame.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    [(z % GRAIN_SPAN) as f32, ((z >> 32) % GRAIN_SPAN) as f32]
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct FrameView {
+    pub correction: Option<Similarity>,
+    pub cell_aspect: Option<f64>,
+}
+
+impl FrameView {
+    pub fn key(&self) -> (Option<[u32; 4]>, Option<u64>) {
+        (
+            self.correction.map(|correction| {
+                [
+                    correction.dx,
+                    correction.dy,
+                    correction.angle,
+                    correction.scale,
+                ]
+                .map(f32::to_bits)
+            }),
+            self.cell_aspect.map(f64::to_bits),
+        )
+    }
+
+    fn uniform(&self, size: (u32, u32)) -> Option<[[f32; 4]; 2]> {
+        let cell = cell_crop(size, self.cell_aspect);
+        if self.correction.is_none() && cell.is_none() {
+            return None;
+        }
+        let ((left, top), content) = cell.unwrap_or(((0, 0), size));
+        let (width, height) = (content.0.max(1) as f64, content.1.max(1) as f64);
+        let (scale, angle, dx, dy) = self.correction.map_or((1.0, 0.0, 0.0, 0.0), |c| {
+            (c.scale as f64, c.angle as f64, c.dx as f64, c.dy as f64)
+        });
+        let m = scaling(size.0 as f64, size.1 as f64)
+            .then(&shift(-(left as f64), -(top as f64)))
+            .then(&similarity(
+                scale,
+                angle,
+                [width * 0.5, height * 0.5],
+                [dx * width, dy * height],
+            ))
+            .then(&scaling(1.0 / width, 1.0 / height))
+            .0;
+        Some([
+            [m[0] as f32, m[1] as f32, m[2] as f32, 1.0],
+            [
+                m[3] as f32,
+                m[4] as f32,
+                m[5] as f32,
+                (height / width) as f32,
+            ],
+        ])
+    }
 }
 
 enum MaskWarp {
@@ -206,12 +333,16 @@ impl MaskWarp {
         Some((parameters.get(x)?.as_f64()?, parameters.get(y)?.as_f64()?))
     }
 
-    fn map_fields(&self, parameters: &mut Value, x: &str, y: &str) {
+    fn move_fields(parameters: &mut Value, x: &str, y: &str, to: impl Fn(f64, f64) -> (f64, f64)) {
         if let Some((px, py)) = Self::pair(parameters, x, y) {
-            let (mx, my) = self.point(px, py);
+            let (mx, my) = to(px, py);
             parameters[x] = mx.into();
             parameters[y] = my.into();
         }
+    }
+
+    fn map_fields(&self, parameters: &mut Value, x: &str, y: &str) {
+        Self::move_fields(parameters, x, y, |px, py| self.point(px, py));
     }
 
     fn scale_field(parameters: &mut Value, name: &str, scale: f64) {
@@ -318,14 +449,14 @@ pub(crate) fn animate_look(json: &Value, time: f64) -> Option<Value> {
     if !is_animated(json) {
         return None;
     }
-    let ticks = (time * TICKS_PER_SECOND as f64).round() as i64;
+    let local = ticks(time);
     let mut look = json.clone();
     for (path, keys) in json["animation"].as_object()? {
         let Ok(keys) = serde_json::from_value::<Vec<Keyframe>>(keys.clone()) else {
             continue;
         };
         if let Some(slot) = path_mut(&mut look, path).filter(|slot| slot.is_number()) {
-            *slot = Animated { value: 0.0, keys }.at(ticks).into();
+            *slot = Animated { value: 0.0, keys }.at(local).into();
         }
     }
     Some(look)
@@ -334,6 +465,11 @@ pub(crate) fn animate_look(json: &Value, time: f64) -> Option<Value> {
 pub fn shutter_at(look: &Look, time: Option<f64>) -> Option<Shutter> {
     let animated = time.and_then(|time| animate_look(&look.json, time));
     shutter(animated.as_ref().unwrap_or(&look.json))
+}
+
+pub fn denoise_at(look: &Look, time: Option<f64>) -> Option<Denoise> {
+    let animated = time.and_then(|time| animate_look(&look.json, time));
+    Denoise::of(animated.as_ref().unwrap_or(&look.json))
 }
 
 fn sub_masks(mask: &Value) -> impl Iterator<Item = &Value> {
@@ -366,12 +502,7 @@ fn follow_along(track: &Value, time: f64, frame: (f64, f64)) -> Option<Follow> {
 
 pub fn patches_at(json: &Value, time: f64, size: (u32, u32)) -> Option<Value> {
     let patches = json.get("aiPatches")?.as_array()?;
-    let tracked = |patch: &Value| {
-        ["track", "sourceTrack"]
-            .iter()
-            .any(|key| patch.get(*key).is_some_and(|track| !track.is_null()))
-    };
-    if !patches.iter().any(tracked) {
+    if !patches.iter().any(is_tracked) {
         return None;
     }
     let frame = oriented_frame(json, size);
@@ -388,13 +519,27 @@ pub fn patches_at(json: &Value, time: f64, size: (u32, u32)) -> Option<Value> {
         let Some(sub_masks) = patch.get_mut("subMasks").and_then(Value::as_array_mut) else {
             continue;
         };
+        let anchor = |sub_masks: &[Value]| {
+            stroke_anchor(sub_masks.iter().map(|sub_mask| &sub_mask["parameters"]))
+        };
+        let before = anchor(sub_masks);
+        if let Some(warp) = &spot {
+            sub_masks
+                .iter_mut()
+                .for_each(|sub_mask| warp.apply(sub_mask));
+        }
+        let drift = spot.as_ref().zip(before).zip(anchor(sub_masks)).map_or(
+            (0.0, 0.0),
+            |((warp, from), to)| {
+                let (x, y) = warp.point(from.0, from.1);
+                (to.0 - x, to.1 - y)
+            },
+        );
         for sub_mask in sub_masks {
-            if let Some(warp) = source {
-                warp.map_fields(&mut sub_mask["parameters"], "sourceX", "sourceY");
-            }
-            if let Some(warp) = &spot {
-                warp.apply(sub_mask);
-            }
+            MaskWarp::move_fields(&mut sub_mask["parameters"], "sourceX", "sourceY", |x, y| {
+                let (x, y) = source.map_or((x, y), |warp| warp.point(x, y));
+                (x + drift.0, y + drift.1)
+            });
         }
     }
     Some(Value::Array(patches))
@@ -486,27 +631,28 @@ pub fn render_look(
         SourceTransform::from_adjustments(target.path, json),
     )
     .scaled(base_scale)
-    .with_footage(target.footage);
+    .with_footage(target.footage)
+    .with_noise_key(target.noise_key);
     let crop_offset = render_source.crop_offset();
     let (width, height) = render_source.size();
-    let stamp_space = StampSpace::new(
+    let live_space = LiveSpace::new(
         &render_source.transform,
         source.size,
         base_scale,
         crop_offset,
+        crate::adjustments::negative_conversion::effective_is_raw(target.is_raw, json),
     );
-    let render_source = render_source.with_stamps(
-        target
-            .stamps
-            .then(|| {
-                let tracked = target
-                    .time
-                    .and_then(|time| patches_at(json, time, target.full_size));
-                let patches = tracked.as_ref().or_else(|| json.get("aiPatches"))?;
-                masks.stamps.get(patches.as_array()?, &stamp_space)
-            })
-            .flatten(),
-    );
+    let tracked_patches = target
+        .time
+        .filter(|_| target.retouch)
+        .and_then(|time| patches_at(json, time, target.full_size));
+    let patches = tracked_patches
+        .as_ref()
+        .or_else(|| json.get("aiPatches"))
+        .filter(|_| target.retouch)
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let render_source = render_source.with_retouch(patches, &live_space);
 
     let tracked = target.time.and_then(|time| {
         masks_following(
@@ -527,6 +673,8 @@ pub fn render_look(
             .as_ref()
             .or(animated.as_ref().map(|json| &json["masks"]))
             .map(Value::to_string),
+        target.retouch,
+        tracked_patches.as_ref().map(Value::to_string),
     ));
     if masks.key != mask_key {
         let source = tracked.as_ref().or_else(|| json.get("masks"));
@@ -541,58 +689,24 @@ pub fn render_look(
                 scale: base_scale,
                 crop_offset,
             },
+            MaskContent {
+                image: None,
+                patches,
+            },
         );
         let containers = source
             .and_then(Value::as_array)
             .map_or(&[][..], Vec::as_slice);
-        let (mut plain, mut keyed, mut whole, mut key) = (Vec::new(), Vec::new(), false, None);
-        let mut per_frame = (0u32, 0u32);
-        for (index, ((definition, json), bitmap)) in definitions
-            .iter()
-            .zip(containers)
-            .zip(&generated)
-            .enumerate()
-        {
-            if !is_cutout(json) {
-                continue;
-            }
-            let bit = ranges
-                .as_ref()
-                .and_then(|ranges| ranges.layer_of(index))
-                .map_or(0, |layer| 1 << layer);
-            match (color_key(json), bitmap) {
-                (Some(found), Some(bitmap)) => {
-                    key = key.or(Some(found));
-                    keyed.push(bitmap);
-                    per_frame.1 |= bit;
-                }
-                (Some(found), None) if definition.visible && definition.sub_masks.is_empty() => {
-                    key = key.or(Some(found));
-                    whole = true;
-                }
-                (None, Some(bitmap)) => {
-                    plain.push(bitmap);
-                    per_frame.0 |= bit;
-                }
-                _ => {}
-            }
-        }
-        let plain = union(plain);
-        let keyed = if whole {
-            Some(GrayImage::from_pixel(width, height, Luma([255])))
-        } else {
-            union(keyed)
-        };
-        masks.cutout = (plain.is_some() || keyed.is_some()).then(|| {
-            let base = upload_masks(context, (width, height), plain.as_ref(), keyed.as_ref());
-            Cutout {
-                masks: match ranges.as_mut().filter(|_| per_frame != (0, 0)) {
-                    Some(ranges) => ranges.cut_out(context, base, per_frame),
-                    None => base,
-                },
-                key: keyed.as_ref().and(key),
-            }
-        });
+        masks.cutout = cutout_of(
+            context,
+            (width, height),
+            definitions
+                .iter()
+                .zip(containers)
+                .zip(&generated)
+                .map(|((definition, json), bitmap)| (definition, json, bitmap.as_ref())),
+            ranges.as_mut(),
+        );
         masks.bitmaps = Arc::new(generated.into_iter().flatten().collect());
         masks.ranges = ranges;
         masks.key = mask_key;
@@ -610,6 +724,13 @@ pub fn render_look(
     }
     let mut adjustments = get_all_adjustments_from_json(json, target.is_raw, shot, options);
     adjustments.global.show_clipping = 0;
+    if let Some(view) = target.view.uniform((width, height)) {
+        adjustments.global.frame_view = view;
+    }
+    [
+        adjustments.global.grain_shift_x,
+        adjustments.global.grain_shift_y,
+    ] = grain_shift(target.grain_frame);
     let bitmaps = Arc::clone(&masks.bitmaps);
     let ranges = masks.ranges.as_ref().map(|ranges| {
         move |input: &wgpu::TextureView, mask_view: &wgpu::TextureView| {
@@ -628,8 +749,7 @@ pub fn render_look(
             roi: None,
             hsl_probe: false,
             motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                target.path,
-                json,
+                &render_source,
                 (width, height),
                 crop_offset,
                 target.full_size.0.max(target.full_size.1) as f32 * base_scale,

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped Tauri/WebSocket payloads */
 // Runs INSIDE the real RapidRAW (Tauri) process, instead of its UI.
 // Receives calls from the relay, calls the real invoke(), returns the result; forwards every event.
 // If no relay is running (e.g. started from the menu), it starts the bundled one (all-in-one package) and opens a browser.

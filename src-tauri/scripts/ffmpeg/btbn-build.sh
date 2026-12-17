@@ -16,6 +16,7 @@ wanted="zlib libdav1d libopus libvpx libsvtav1 libopenh264 libkvazaar ffnvcodec 
 case "$TARGET" in
   win64 | winarm64)
     os=windows
+    wanted="${wanted/ libkvazaar/}"
     platform=(--disable-w32threads --enable-pthreads)
     ;;
   linux64 | linuxarm64)
@@ -100,6 +101,9 @@ done
 {
   echo "FFmpeg $FFMPEG_TAG, lean LGPL build for ${os^} ${name##*-}."
   echo "Built with the FFmpeg-Builds image $IMAGE_DIGEST."
+  if [ "$os" = windows ]; then
+    echo "libavfilter/vf_scale_d3d11.c carries scale_d3d11.patch from src-tauri/scripts/ffmpeg in the RapidRAW repository."
+  fi
   echo "External libraries:$libraries."
   echo
   echo "===== FFmpeg ====="
