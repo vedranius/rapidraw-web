@@ -11,3 +11,13 @@ export const dirname = async (path: string): Promise<string> => {
   if (parent === '') return trimmed[0];
   return /^[A-Za-z]:$/.test(parent) ? `${parent}${trimmed[cut]}` : parent;
 };
+// Paths are the server's: Windows paths keep backslashes, everything else uses '/'
+export const join = async (...parts: string[]): Promise<string> => {
+  const sep = parts.some((p) => /^[A-Za-z]:[\\/]|\\/.test(p)) ? '\\' : '/';
+  return parts
+    .filter((p) => p !== '')
+    .map((p, i) => (i === 0 ? p.replace(/[\\/]+$/, '') || p : p.replace(/^[\\/]+|[\\/]+$/g, '')))
+    .join(sep);
+};
+// Linux servers (rrweb/shim/os.ts reports linux): XDG data home
+export const localDataDir = async () => `${await call<string>('__rr_home')}/.local/share`;
