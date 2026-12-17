@@ -1676,10 +1676,10 @@ fn scale_look_adjustments(adjustments: &mut Value, fraction: f64) {
             if let Some(group) = obj.get_mut(&key) {
                 scale_nested_numbers(group, fraction);
             }
-        } else if CURVE_GROUPS.contains(&key.as_str()) {
-            if let Some(group) = obj.get_mut(&key) {
-                scale_curves(group, fraction);
-            }
+        } else if CURVE_GROUPS.contains(&key.as_str())
+            && let Some(group) = obj.get_mut(&key)
+        {
+            scale_curves(group, fraction);
         }
     }
 }
@@ -1698,10 +1698,10 @@ fn scale_nested_numbers(group: &mut Value, fraction: f64) {
                     *v = json!((num * fraction * 100.0).round() / 100.0);
                 }
             }
-        } else if !NESTED_UNSCALED_LEAVES.contains(&leaf_key.as_str()) {
-            if let Some(num) = leaf.as_f64() {
-                *leaf = json!((num * fraction * 100.0).round() / 100.0);
-            }
+        } else if !NESTED_UNSCALED_LEAVES.contains(&leaf_key.as_str())
+            && let Some(num) = leaf.as_f64()
+        {
+            *leaf = json!((num * fraction * 100.0).round() / 100.0);
         }
     }
 }
@@ -1715,15 +1715,15 @@ fn scale_curves(group: &mut Value, fraction: f64) {
             continue;
         };
         for point in points.iter_mut() {
-            if let Some(p) = point.as_object_mut() {
-                if let (Some(x), Some(y)) = (
+            if let Some(p) = point.as_object_mut()
+                && let (Some(x), Some(y)) = (
                     p.get("x").and_then(Value::as_f64),
                     p.get("y").and_then(Value::as_f64),
-                ) {
-                    // Blend the curve toward the identity line y = x.
-                    let new_y = x + (y - x) * fraction;
-                    p.insert("y".to_string(), json!((new_y * 100.0).round() / 100.0));
-                }
+                )
+            {
+                // Blend the curve toward the identity line y = x.
+                let new_y = x + (y - x) * fraction;
+                p.insert("y".to_string(), json!((new_y * 100.0).round() / 100.0));
             }
         }
     }
@@ -2054,12 +2054,12 @@ fn tag_weight(tag: &str) -> f64 {
 fn match_score(image_tags: &[String], profile: &StyleProfile) -> (f64, Vec<String>) {
     let normalized: Vec<String> = image_tags.iter().map(|t| normalize_tag(t)).collect();
 
-    if let Some(subject) = &profile.subject {
-        if !subject.trim().is_empty() {
-            let wanted = artist_tag(subject);
-            if normalized.iter().any(|t| *t == wanted) {
-                return (1.0, vec![wanted]);
-            }
+    if let Some(subject) = &profile.subject
+        && !subject.trim().is_empty()
+    {
+        let wanted = artist_tag(subject);
+        if normalized.contains(&wanted) {
+            return (1.0, vec![wanted]);
         }
     }
 
@@ -2070,7 +2070,7 @@ fn match_score(image_tags: &[String], profile: &StyleProfile) -> (f64, Vec<Strin
     let mut matched = Vec::new();
     for detect in &profile.detect_tags {
         let detect_norm = normalize_tag(detect);
-        if normalized.iter().any(|t| *t == detect_norm) {
+        if normalized.contains(&detect_norm) {
             matched.push(detect.clone());
         }
     }
@@ -2275,10 +2275,10 @@ pub(crate) fn analyze_scene(
 
     let mut reasons = Vec::new();
     if let Some(stats) = stats {
-        if let Some(iso) = stats.iso {
-            if iso >= 800 {
-                reasons.push(format!("ISO {iso}"));
-            }
+        if let Some(iso) = stats.iso
+            && iso >= 800
+        {
+            reasons.push(format!("ISO {iso}"));
         }
         if stats.luma_median < 0.22 {
             reasons.push("low-key exposure".to_string());
@@ -2735,7 +2735,7 @@ pub async fn suggest_style_profiles_for_paths(
                 let mut index = 0usize;
                 while candidates.len() < limit {
                     let (_, matched, profile) = &base[index % base.len()];
-                    let variant = make_session_variant(*profile, index);
+                    let variant = make_session_variant(profile, index);
                     let variant_id = variant.id.clone();
                     if let Ok(mut session) = session_variants().lock() {
                         session.insert(variant_id, variant.clone());
@@ -3232,7 +3232,6 @@ pub async fn match_style_profiles_for_paths(
                 recommend_candidates(&tags, &scene, &profiles, 1)
                     .into_iter()
                     .next()
-                    .map(|(score, matched, profile)| (score, matched, profile))
             } else {
                 None
             };
@@ -3450,7 +3449,7 @@ pub(crate) fn auto_baseline_for_image(
 ) -> Value {
     let base_for_exposure = if base_adjustments
         .as_object()
-        .map_or(true, |object| object.is_empty())
+        .is_none_or(|object| object.is_empty())
     {
         // No source path here: the camera-specific develop defaults are
         // already part of `base_adjustments` whenever they apply.
@@ -5099,7 +5098,7 @@ mod tests {
         let mut adjustments = look_inputs();
         adapt_look_to_photo(&mut adjustments, &adapt_profile(), &stats, &[]);
         let temperature = adjustments["temperature"].as_f64().unwrap();
-        assert!(temperature < 0.0 && temperature >= -6.0, "{temperature}");
+        assert!((-6.0..0.0).contains(&temperature), "{temperature}");
     }
 
     #[test]

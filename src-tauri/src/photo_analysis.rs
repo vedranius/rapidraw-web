@@ -222,8 +222,10 @@ pub fn analyze_rgb(rgb: &RgbImage, iso: Option<u32>) -> PhotoStats {
 
 /// Decodes a JPEG/PNG thumbnail and analyses it. Results are cached by path and
 /// modification time, so repeated applies over the same selection are free.
+type StatsCache = Mutex<HashMap<PathBuf, (u64, Arc<PhotoStats>)>>;
+
 pub fn analyze_thumbnail_cached(path: &Path, iso: Option<u32>) -> Option<Arc<PhotoStats>> {
-    static CACHE: OnceLock<Mutex<HashMap<PathBuf, (u64, Arc<PhotoStats>)>>> = OnceLock::new();
+    static CACHE: OnceLock<StatsCache> = OnceLock::new();
 
     let modified = std::fs::metadata(path)
         .ok()

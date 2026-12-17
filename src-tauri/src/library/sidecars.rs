@@ -350,7 +350,7 @@ pub async fn apply_adjustments_to_paths_map(
         entries.par_iter().for_each(|(path, adjustments)| {
             apply_one_adjustments(path, adjustments);
             let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
-            if done % report_every == 0 || done == total {
+            if done.is_multiple_of(report_every) || done == total {
                 let _ = app_handle.emit(
                     "style-apply-progress",
                     json!({ "stage": "writing", "current": done, "total": total }),

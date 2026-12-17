@@ -388,7 +388,7 @@ fn subject_tags(subject: &str) -> Vec<String> {
 /// "50's" and "50’s" are understood too. A plain "50" is deliberately not an
 /// era: it is far more likely to be a lens or an intensity.
 fn has_decade(text: &str, needles: &[&str]) -> bool {
-    let normalized = text.replace('\'', "").replace('’', "");
+    let normalized = text.replace(['\'', '’'], "");
     normalized
         .split(|c: char| !c.is_alphanumeric())
         .any(|token| needles.contains(&token))
@@ -1493,10 +1493,10 @@ fn scale_nested_saturation(adjustments: &mut Value, group: &str, factor: f64) {
         return;
     };
     for entry in entries.values_mut() {
-        if let Some(saturation) = entry.get_mut("saturation") {
-            if let Some(number) = saturation.as_f64() {
-                *saturation = json!(number * factor);
-            }
+        if let Some(saturation) = entry.get_mut("saturation")
+            && let Some(number) = saturation.as_f64()
+        {
+            *saturation = json!(number * factor);
         }
     }
 }
