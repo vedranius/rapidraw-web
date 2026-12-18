@@ -9,10 +9,11 @@ use ort::environment::Environment;
 use ort::ep::CPU;
 use ort::memory::Allocator;
 use ort::session::Session;
-use ort::session::builder::{AutoDevicePolicy, SessionBuilder};
+use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel, SessionBuilder};
 use ort::value::{Outlet, Shape, SymbolicDimensions, Tensor, TensorElementType, ValueType};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -115,13 +116,27 @@ const DENOISE_FILENAME: &str = "nind_denoise_utnet_684.onnx";
 
 const DENOISE_SHA256: &str = "ee3586279d514df557ff3f7dec6df37fafc51ba5d3a3435b2cc9ac2d9017e7fe";
 
-const UPSCALE_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/2xBHI_small_span_rapidraw.onnx?download=true";
+const UPSCALE_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/2xBHI_small_span_rapidraw_v4.onnx?download=true";
 
-const UPSCALE_FILENAME: &str = "2xBHI_small_span_rapidraw.onnx";
+const UPSCALE_FILENAME: &str = "2xBHI_small_span_rapidraw_v4.onnx";
 
-const UPSCALE_SHA256: &str = "9d3a51deab2518cde257048180070b078840f2aa32326b8bf0e86f15f2a689a0";
+const UPSCALE_SHA256: &str = "9a635d77f101558d696da18cfa2b1821cf6d8f4c547e0ba699e6008eb3945c70";
 
 const UPSCALE_SPATIAL_DIMS: [&str; 2] = ["h", "w"];
+
+const SHAKE_REDUCTION_FP16_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw_fp16.onnx?download=true";
+
+const SHAKE_REDUCTION_FP16_FILENAME: &str = "fftformer_realblur_j_rapidraw_fp16.onnx";
+
+const SHAKE_REDUCTION_FP16_SHA256: &str =
+    "0455d6baeb838c57f11d69941bafb5cfe1279f9effa4187a744dbf0e71d19d15";
+
+const SHAKE_REDUCTION_FP32_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw.onnx?download=true";
+
+const SHAKE_REDUCTION_FP32_FILENAME: &str = "fftformer_realblur_j_rapidraw.onnx";
+
+const SHAKE_REDUCTION_FP32_SHA256: &str =
+    "b005c2e595ffa4f59f4c99a2570a6d30dff5d236d57ab9a54022717d6196d5c6";
 
 const LAMA_URL: &str =
     "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/lama_fp16.onnx?download=true";
@@ -159,6 +174,21 @@ const PARKED_SESSION_IDLE: Duration = Duration::from_secs(30);
 static PARKED_SESSIONS: Mutex<Vec<(EffectMapKind, Session, Instant)>> = Mutex::new(Vec::new());
 
 static REAPING_SESSIONS: AtomicBool = AtomicBool::new(false);
+
+const VERIFIED_LEDGER: &str = "verified.json";
+
+const HASH_CHUNK: usize = 1 << 20;
+
+#[cfg(target_os = "macos")]
+const COREML_CACHE_DIR: &str = "coreml-cache";
+
+#[cfg(target_os = "macos")]
+const COREML_READY: &str = "ready";
+
+#[cfg(target_os = "macos")]
+static COREML_COMPILE: Mutex<()> = Mutex::new(());
+
+static VERIFIED_LOCK: Mutex<()> = Mutex::new(());
 
 struct ModelAsset {
     filename: &'static str,
@@ -279,6 +309,20 @@ const UPSCALE_ASSET: ModelAsset = ModelAsset {
     name: "Super Resolution Model",
 };
 
+const SHAKE_REDUCTION_FP16_ASSET: ModelAsset = ModelAsset {
+    filename: SHAKE_REDUCTION_FP16_FILENAME,
+    url: SHAKE_REDUCTION_FP16_URL,
+    sha256: Some(SHAKE_REDUCTION_FP16_SHA256),
+    name: "Shake Reduction Model",
+};
+
+const SHAKE_REDUCTION_FP32_ASSET: ModelAsset = ModelAsset {
+    filename: SHAKE_REDUCTION_FP32_FILENAME,
+    url: SHAKE_REDUCTION_FP32_URL,
+    sha256: Some(SHAKE_REDUCTION_FP32_SHA256),
+    name: "Shake Reduction Model",
+};
+
 const LAMA_ASSET: ModelAsset = ModelAsset {
     filename: LAMA_FILENAME,
     url: LAMA_URL,
@@ -361,14 +405,42 @@ impl AiModels {
         if let Some(session) = slot.as_ref() {
             return Ok(Arc::clone(session));
         }
-        let session = Arc::new(Mutex::new(build_session(
+        let session = Arc::new(Mutex::new(prepared_session(
             &self.models_dir.join(filename),
-            SessionKind::OneShot,
             self.use_gpu && use_gpu,
-            None,
         )?));
         *slot = Some(Arc::clone(&session));
         Ok(session)
+    }
+
+    fn warm(&self, model: AiMaskModel) {
+        let loaders: &[fn(&Self) -> Result<SharedSession>] = match model {
+            AiMaskModel::Subject => &[Self::sam_encoder, Self::sam_decoder],
+            AiMaskModel::Sky => &[Self::esam3_image_encoder, Self::esam3_decoder],
+            AiMaskModel::Text => &[
+                Self::esam3_image_encoder,
+                Self::esam3_decoder,
+                Self::esam3_text_encoder,
+            ],
+            AiMaskModel::Face => &[
+                Self::esam3_image_encoder,
+                Self::esam3_decoder,
+                Self::face_landmarks,
+                Self::face_segmenter,
+            ],
+            AiMaskModel::Foreground | AiMaskModel::Depth => &[],
+        };
+        std::thread::scope(|scope| {
+            for load in loaders {
+                scope.spawn(move || {
+                    let _ = load(self);
+                });
+            }
+        });
+    }
+
+    fn esam3_text_encoder(&self) -> Result<SharedSession> {
+        self.session(&self.esam3_text_encoder, ESAM3_TEXT_ENCODER_FILENAME, false)
     }
 
     pub fn sam_encoder(&self) -> Result<SharedSession> {
@@ -380,7 +452,7 @@ impl AiModels {
     }
 
     fn gpu_inference(&self) -> bool {
-        self.use_gpu && birefnet_gpu_allowed() && gpu_provider_available()
+        self.use_gpu && half_precision_gpu() && gpu_provider_available()
     }
 
     pub fn birefnet(&self) -> Result<SharedSession> {
@@ -389,7 +461,7 @@ impl AiModels {
         } else {
             BIREFNET_FP32_FILENAME
         };
-        self.session(&self.birefnet, filename, birefnet_gpu_allowed())
+        self.session(&self.birefnet, filename, half_precision_gpu())
     }
 
     pub fn esam3_image_encoder(&self) -> Result<SharedSession> {
@@ -401,11 +473,7 @@ impl AiModels {
     }
 
     pub fn esam3_decoder(&self) -> Result<SharedSession> {
-        self.session(
-            &self.esam3_decoder,
-            ESAM3_DECODER_FILENAME,
-            gpu_allowed_on_platform(),
-        )
+        self.session(&self.esam3_decoder, ESAM3_DECODER_FILENAME, true)
     }
 
     pub fn depth_anything(&self) -> Result<SharedSession> {
@@ -501,7 +569,7 @@ impl AiModels {
             tokens[[0, ESAM3_PROMPT_TOKENS - 1]] = end as i64;
         }
 
-        let session = self.session(&self.esam3_text_encoder, ESAM3_TEXT_ENCODER_FILENAME, false)?;
+        let session = self.esam3_text_encoder()?;
         let mut session = session.lock().unwrap();
         let outputs = session.run(ort::inputs!["tokens" => Tensor::from_array(tokens)?])?;
         Ok(Esam3Prompt {
@@ -525,14 +593,49 @@ static ENVIRONMENT: OnceCell<Environment> = OnceCell::new();
 
 fn environment() -> ort::Result<&'static Environment> {
     ENVIRONMENT.get_or_try_init(|| {
-        let environment = ort::init().with_name("AI").build()?;
+        let environment = ort::init().with_name("AI").with_telemetry(false).build()?;
         crate::register_exit_handler();
         Ok(environment)
     })
 }
 
+pub fn load_session(path: &Path) -> ort::Result<Session> {
+    session_builder()?
+        .with_optimization_level(GraphOptimizationLevel::Level3)?
+        .commit_from_file(path)
+}
+
 pub fn session_builder() -> ort::Result<SessionBuilder> {
-    Ok(Session::builder(environment()?)?.with_auto_device(AutoDevicePolicy::PreferCPU)?)
+    let builder =
+        Session::builder(environment()?)?.with_auto_device(AutoDevicePolicy::PreferCPU)?;
+    Ok(match performance_cores() {
+        Some(cores) => builder.with_intra_threads(cores)?,
+        None => builder,
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn performance_cores() -> Option<usize> {
+    static CORES: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    *CORES.get_or_init(|| {
+        let mut cores: libc::c_int = 0;
+        let mut size = size_of::<libc::c_int>();
+        let found = unsafe {
+            libc::sysctlbyname(
+                c"hw.perflevel0.physicalcpu".as_ptr(),
+                (&mut cores as *mut libc::c_int).cast(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        } == 0;
+        (found && cores > 0).then_some(cores as usize)
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn performance_cores() -> Option<usize> {
+    None
 }
 
 #[cfg(target_os = "windows")]
@@ -560,7 +663,7 @@ fn high_performance_dml_device_id() -> Option<i32> {
 }
 
 #[cfg(target_os = "windows")]
-fn add_gpu_provider(builder: SessionBuilder) -> ort::Result<SessionBuilder> {
+fn add_gpu_provider(builder: SessionBuilder, _model_path: &Path) -> ort::Result<SessionBuilder> {
     let directml = ort::ep::DirectML::default()
         .with_device_id(high_performance_dml_device_id().unwrap_or(0))
         .build()
@@ -569,15 +672,72 @@ fn add_gpu_provider(builder: SessionBuilder) -> ort::Result<SessionBuilder> {
 }
 
 #[cfg(target_os = "macos")]
-fn add_gpu_provider(builder: SessionBuilder) -> ort::Result<SessionBuilder> {
+fn add_gpu_provider(builder: SessionBuilder, model_path: &Path) -> ort::Result<SessionBuilder> {
     use ort::ep::coreml::{ComputeUnits, ModelFormat};
 
     let coreml = ort::ep::CoreML::default()
         .with_model_format(ModelFormat::MLProgram)
-        .with_compute_units(ComputeUnits::All)
-        .build()
-        .error_on_failure();
-    Ok(builder.with_execution_providers([coreml])?)
+        .with_compute_units(ComputeUnits::CPUAndGPU);
+    let coreml = match coreml_cache_dir(model_path) {
+        Some(dir) => coreml.with_model_cache_dir(dir.to_string_lossy()),
+        None => coreml,
+    };
+    Ok(builder.with_execution_providers([coreml.build().error_on_failure()])?)
+}
+
+#[cfg(target_os = "macos")]
+fn coreml_cache_dir(model_path: &Path) -> Option<PathBuf> {
+    let (size, modified) = file_stamp(model_path)?;
+    let stem = format!("{}-", model_path.file_stem()?.to_string_lossy());
+    let root = model_path.parent()?.join(COREML_CACHE_DIR);
+    let dir = root.join(format!("{}{}-{}", stem, size, modified));
+    let versioned = |name: &str| {
+        name.strip_prefix(&stem)
+            .and_then(|rest| rest.split_once('-'))
+            .is_some_and(|(size, modified)| {
+                size.parse::<u64>().is_ok() && modified.parse::<u128>().is_ok()
+            })
+    };
+    for entry in fs::read_dir(&root).into_iter().flatten().flatten() {
+        if versioned(&entry.file_name().to_string_lossy()) && entry.path() != dir {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+    fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+#[cfg(target_os = "macos")]
+fn gpu_compiled(model_path: &Path) -> bool {
+    coreml_cache_dir(model_path).is_some_and(|dir| dir.join(COREML_READY).exists())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn gpu_compiled(_model_path: &Path) -> bool {
+    true
+}
+
+fn compile_in_background(model_path: PathBuf) {
+    if GPU_STATUS.load(Ordering::Acquire) >= GPU_FAILED || !gpu_provider_available() {
+        return;
+    }
+    std::thread::spawn(move || {
+        if let Err(e) = create_session(&model_path, SessionKind::OneShot, true, None, &[]) {
+            log::warn!(
+                "GPU acceleration unavailable for {}: {}",
+                model_path.display(),
+                e
+            );
+        }
+    });
+}
+
+pub fn prepared_session(model_path: &Path, use_gpu: bool) -> Result<Session> {
+    let compiled = use_gpu && gpu_compiled(model_path);
+    if use_gpu && !compiled {
+        compile_in_background(model_path.to_path_buf());
+    }
+    build_session(model_path, SessionKind::OneShot, compiled, None)
 }
 
 #[cfg(target_os = "linux")]
@@ -617,7 +777,7 @@ fn register_webgpu_plugin(environment: &Environment) -> bool {
 
 #[cfg(target_os = "linux")]
 fn webgpu_device() -> Option<ort::device::Device<'static>> {
-    static REGISTERED: OnceCell<bool> = OnceCell::new();
+    static REGISTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let environment = environment().ok()?;
     if !*REGISTERED.get_or_init(|| register_webgpu_plugin(environment)) {
         return None;
@@ -626,7 +786,7 @@ fn webgpu_device() -> Option<ort::device::Device<'static>> {
 }
 
 #[cfg(target_os = "linux")]
-fn add_gpu_provider(builder: SessionBuilder) -> ort::Result<SessionBuilder> {
+fn add_gpu_provider(builder: SessionBuilder, _model_path: &Path) -> ort::Result<SessionBuilder> {
     let device = webgpu_device().ok_or_else(|| ort::Error::new("No WebGPU adapter"))?;
     let options = [(
         format!("{}.powerPreference", WEBGPU_EP),
@@ -636,7 +796,7 @@ fn add_gpu_provider(builder: SessionBuilder) -> ort::Result<SessionBuilder> {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-fn add_gpu_provider(builder: SessionBuilder) -> ort::Result<SessionBuilder> {
+fn add_gpu_provider(builder: SessionBuilder, _model_path: &Path) -> ort::Result<SessionBuilder> {
     Ok(builder)
 }
 
@@ -668,7 +828,7 @@ fn gpu_allowed_on_platform() -> bool {
     !cfg!(target_os = "macos")
 }
 
-fn birefnet_gpu_allowed() -> bool {
+fn half_precision_gpu() -> bool {
     gpu_allowed_on_platform() && !cfg!(target_os = "linux")
 }
 
@@ -687,6 +847,8 @@ fn create_session(
     patch: Option<ModelPatch>,
     fixed_dims: &[(&str, i64)],
 ) -> ort::Result<Session> {
+    #[cfg(target_os = "macos")]
+    let _compiling = use_gpu.then(|| COREML_COMPILE.lock().unwrap_or_else(|e| e.into_inner()));
     let mut builder = session_builder()?;
     if use_gpu || kind == SessionKind::OneShot {
         builder = builder.with_memory_pattern(false)?;
@@ -698,13 +860,13 @@ fn create_session(
         builder = builder.with_dimension_override(name, size)?;
     }
     if use_gpu {
-        builder = add_gpu_provider(builder)?;
+        builder = add_gpu_provider(builder, model_path)?;
     }
     let cpu = CPU::default()
         .with_arena_allocator(kind == SessionKind::Persistent)
         .build();
     let mut builder = builder.with_execution_providers([cpu])?;
-    match patch {
+    let session = match patch {
         Some(patch) => {
             let model = patch()?;
             let mut session = builder.edit_from_file(model_path)?;
@@ -712,7 +874,12 @@ fn create_session(
             session.into_session()
         }
         None => builder.commit_from_file(model_path),
+    }?;
+    #[cfg(target_os = "macos")]
+    if use_gpu && let Some(dir) = coreml_cache_dir(model_path) {
+        let _ = fs::write(dir.join(COREML_READY), []);
     }
+    Ok(session)
 }
 
 fn build_session(
@@ -818,7 +985,11 @@ async fn download_model(
     let tmp_path = dest.with_file_name(format!(".{}.download", file_name));
 
     let written = async {
-        let mut response = reqwest::get(asset.url).await?.error_for_status()?;
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(60))
+            .build()?;
+        let mut response = client.get(asset.url).send().await?.error_for_status()?;
         let total = response.content_length().unwrap_or(0);
         let mut file = fs::File::create(&tmp_path)?;
         let mut written = 0u64;
@@ -870,13 +1041,53 @@ async fn download_model(
     Ok(())
 }
 
+fn file_stamp(path: &Path) -> Option<(u64, u128)> {
+    let metadata = fs::metadata(path).ok()?;
+    let modified = metadata
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some((metadata.len(), modified))
+}
+
+#[derive(Serialize, Deserialize, PartialEq)]
+struct VerifiedModel {
+    sha256: String,
+    size: u64,
+    modified: u128,
+}
+
 fn verify_sha256(path: &Path, expected_hash: &str) -> Result<bool> {
-    if !path.exists() {
+    let Some((size, modified)) = file_stamp(path) else {
         return Ok(false);
+    };
+    let record = VerifiedModel {
+        sha256: expected_hash.to_string(),
+        size,
+        modified,
+    };
+    let key = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ledger_path = path.with_file_name(VERIFIED_LEDGER);
+    let read_ledger = || -> HashMap<String, VerifiedModel> {
+        fs::read(&ledger_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    };
+    {
+        let _guard = VERIFIED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if read_ledger().get(&key) == Some(&record) {
+            return Ok(true);
+        }
     }
     let mut file = fs::File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0; 8192];
+    let mut buffer = vec![0; HASH_CHUNK];
     loop {
         let n = file.read(&mut buffer)?;
         if n == 0 {
@@ -884,9 +1095,23 @@ fn verify_sha256(path: &Path, expected_hash: &str) -> Result<bool> {
         }
         hasher.update(&buffer[..n]);
     }
-    let hash = hasher.finalize();
-    let hex_hash = hex::encode(hash);
-    Ok(hex_hash == expected_hash)
+    let valid = hex::encode(hasher.finalize()) == expected_hash;
+    let _guard = VERIFIED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut ledger = read_ledger();
+    let changed = if valid {
+        ledger.insert(key, record)
+            != Some(VerifiedModel {
+                sha256: expected_hash.to_string(),
+                size,
+                modified,
+            })
+    } else {
+        ledger.remove(&key).is_some()
+    };
+    if changed && let Ok(bytes) = serde_json::to_vec(&ledger) {
+        let _ = fs::write(&ledger_path, bytes);
+    }
+    Ok(valid)
 }
 
 async fn download_and_verify_model(
@@ -990,6 +1215,8 @@ pub async fn get_or_init_ai_models(
         for asset in model.assets(models.gpu_inference()) {
             download_and_verify_model(app_handle, &models.models_dir, asset).await?;
         }
+        let warming = Arc::clone(&models);
+        let _ = tokio::task::spawn_blocking(move || warming.warm(model)).await;
         models.downloaded.lock().unwrap().insert(model);
     }
 
@@ -1003,29 +1230,65 @@ const SPEECH_ASSETS: [ModelAsset; 4] = [
         filename: "parakeet-tdt-0.6b-v3/vocab.txt",
         url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/vocab.txt?download=true",
         sha256: Some("d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
-        name: "Speech Recognition",
+        name: "Speech Vocabulary",
     },
     ModelAsset {
         filename: "parakeet-tdt-0.6b-v3/nemo128.onnx",
         url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/nemo128.onnx?download=true",
         sha256: Some("a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"),
-        name: "Speech Recognition",
+        name: "Speech Preprocessor",
     },
     ModelAsset {
         filename: "parakeet-tdt-0.6b-v3/decoder_joint-model.int8.onnx",
         url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/decoder_joint-model.int8.onnx?download=true",
         sha256: Some("eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70"),
-        name: "Speech Recognition",
+        name: "Speech Decoder",
     },
     ModelAsset {
         filename: "parakeet-tdt-0.6b-v3/encoder-model.int8.onnx",
         url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/encoder-model.int8.onnx?download=true",
         sha256: Some("6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09"),
-        name: "Speech Recognition",
+        name: "Speech Encoder",
     },
 ];
 
 static SPEECH_DOWNLOAD: TokioMutex<bool> = TokioMutex::const_new(false);
+
+const VOICE_DIR: &str = "deepfilternet3";
+
+const VOICE_ASSETS: [ModelAsset; 3] = [
+    ModelAsset {
+        filename: "deepfilternet3/enc.onnx",
+        url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/enc.onnx?download=true",
+        sha256: Some("7c5399d3da8a50ebef1c1a0ae421b33376aa5e45d0e92df16da7e83c9c131916"),
+        name: "Voice Isolation Encoder",
+    },
+    ModelAsset {
+        filename: "deepfilternet3/erb_dec.onnx",
+        url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/erb_dec.onnx?download=true",
+        sha256: Some("ab669a1d10afe20911728b33053a452071042317a90581092b325da7b2f9d895"),
+        name: "Voice Isolation Mask Decoder",
+    },
+    ModelAsset {
+        filename: "deepfilternet3/df_dec.onnx",
+        url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/df_dec.onnx?download=true",
+        sha256: Some("23114ce3b0f6464b763ee62f7bb8aab6b2a129a21eabd5bcfe59413db05f278a"),
+        name: "Voice Isolation Filter Decoder",
+    },
+];
+
+static VOICE_DOWNLOAD: TokioMutex<bool> = TokioMutex::const_new(false);
+
+const STEMS_DIR: &str = "htdemucs";
+
+const STEMS_ASSETS: [ModelAsset; 1] = [ModelAsset {
+    filename: "htdemucs/htdemucs_fwd.onnx",
+    url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/htdemucs_fwd.onnx?download=true",
+    sha256: Some("da134ea2b2aefcbd856a40ecc8235479016966462268d03c069e2a0355d62598"),
+    name: "Instrument Separation Model",
+}];
+
+static STEMS_DOWNLOAD: TokioMutex<bool> = TokioMutex::const_new(false);
 
 pub fn speech_model_downloaded(app_handle: &tauri::AppHandle) -> bool {
     get_models_dir(app_handle).is_ok_and(|models_dir| {
@@ -1035,19 +1298,64 @@ pub fn speech_model_downloaded(app_handle: &tauri::AppHandle) -> bool {
     })
 }
 
-pub async fn get_or_download_speech_model(
+async fn get_or_download_assets(
     app_handle: &tauri::AppHandle,
+    assets: &[ModelAsset],
+    downloaded: &TokioMutex<bool>,
+    dir: &str,
     cancelled: Cancelled<'_>,
 ) -> Result<PathBuf> {
     let models_dir = get_models_dir(app_handle)?;
-    let mut verified = SPEECH_DOWNLOAD.lock().await;
+    let mut verified = downloaded.lock().await;
     if !*verified {
-        for asset in &SPEECH_ASSETS {
+        for asset in assets {
             download_and_verify_model_until(app_handle, &models_dir, asset, cancelled).await?;
         }
         *verified = true;
     }
-    Ok(models_dir.join(SPEECH_DIR))
+    Ok(models_dir.join(dir))
+}
+
+pub async fn get_or_download_speech_model(
+    app_handle: &tauri::AppHandle,
+    cancelled: Cancelled<'_>,
+) -> Result<PathBuf> {
+    get_or_download_assets(
+        app_handle,
+        &SPEECH_ASSETS,
+        &SPEECH_DOWNLOAD,
+        SPEECH_DIR,
+        cancelled,
+    )
+    .await
+}
+
+pub async fn get_or_download_voice_model(
+    app_handle: &tauri::AppHandle,
+    cancelled: Cancelled<'_>,
+) -> Result<PathBuf> {
+    get_or_download_assets(
+        app_handle,
+        &VOICE_ASSETS,
+        &VOICE_DOWNLOAD,
+        VOICE_DIR,
+        cancelled,
+    )
+    .await
+}
+
+pub async fn get_or_download_stems_model(
+    app_handle: &tauri::AppHandle,
+    cancelled: Cancelled<'_>,
+) -> Result<PathBuf> {
+    get_or_download_assets(
+        app_handle,
+        &STEMS_ASSETS,
+        &STEMS_DOWNLOAD,
+        STEMS_DIR,
+        cancelled,
+    )
+    .await
 }
 
 pub async fn get_or_init_denoise_model(
@@ -1129,6 +1437,29 @@ pub async fn get_or_init_upscale_model(
         .upscale_model = Some(upscale_model.clone());
 
     Ok(upscale_model)
+}
+
+pub async fn load_shake_reduction_model(
+    app_handle: &tauri::AppHandle,
+    ai_init_lock: &TokioMutex<()>,
+) -> Result<Session> {
+    let gpu = gpu_acceleration_enabled(app_handle) && gpu_provider_available();
+    let asset = if gpu && half_precision_gpu() {
+        &SHAKE_REDUCTION_FP16_ASSET
+    } else {
+        &SHAKE_REDUCTION_FP32_ASSET
+    };
+    let models_dir = get_models_dir(app_handle)?;
+    {
+        let _guard = ai_init_lock.lock().await;
+        download_and_verify_model(app_handle, &models_dir, asset).await?;
+    }
+    build_session(
+        &models_dir.join(asset.filename),
+        SessionKind::OneShot,
+        gpu,
+        None,
+    )
 }
 
 pub async fn get_or_init_clip_models(
@@ -1216,9 +1547,13 @@ async fn normal_model_stream(
     build_session(
         &models_dir.join(NORMAL_FILENAME),
         SessionKind::Persistent,
-        gpu_allowed_on_platform() && gpu_acceleration_enabled(app_handle),
+        normals_on_gpu(app_handle),
         None,
     )
+}
+
+pub fn normals_on_gpu(app_handle: &tauri::AppHandle) -> bool {
+    gpu_allowed_on_platform() && gpu_acceleration_enabled(app_handle)
 }
 
 pub async fn effect_map_session(

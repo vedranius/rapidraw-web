@@ -2,6 +2,15 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.19.0
+
+- **Upstream RapidRAW v1.7.3 and everything after it is included** (112 more commits on upstream `main`, 219 in total since 28 November): face- and eye-aware culling with a review view, hierarchical keywords and keyword suggestions, undoable library actions, a faster parallel JPEG encoder for thumbnails, capture sharpening, object tracking and more for video. Where upstream rewrote something rapidraw-web had its own version of (culling, metadata undo, thumbnail encoding), upstream's version is now used and our layer sits on top of it.
+- **It stays 1:1 with RapidRAW.** The daily sync now checks every upstream merge (TypeScript, MCP tests, Rust build) before it reaches `main`. A conflict or a merge that does not build goes to the `upstream-sync` branch, where Claude Code resolves it with the rules in [`rrweb/UPSTREAM_SYNC.md`](UPSTREAM_SYNC.md) through your Claude subscription (repository secret `CLAUDE_CODE_OAUTH_TOKEN`) and opens a pull request; without the secret an issue is opened as before. The sync had stopped at the first conflict until now.
+- **The MCP server learns how you edit.** Every edit an AI client makes through `rapidraw_apply_adjustments` or `rapidraw_process` is remembered with its scene (concert, portrait, wedding…), ISO and request, together with the automatic check's result. The server also notices what you change by hand afterwards. New tools: `rapidraw_feedback` stores your verdict (a rating, a note, or a standing preference such as "never orange skin"), and `rapidraw_learned` returns the lessons for the photos at hand: your preferences, the corrections you usually make, the values you keep, and recipes you liked or disliked. `rapidraw_ai_plan` uses them automatically, and the Claude Code skills and the *edit-planner* agent start from them. Everything stays in `mcp-learning.json` on your server.
+- **MCP ranking uses the new culling:** `rapidraw_rank` drops near-duplicates, soft frames and frames with closed eyes (`keepClosedEyes` keeps them), with `similarity` and `blur` as low/medium/high. Tags are written as RapidRAW keywords (`Concert > Rock` makes a nested keyword).
+- **Fixed: one-click update of an extracted AppImage** (`--appimage-extract`, used where FUSE is missing): the new version is extracted next to the running one and swapped in, then the service restarts.
+- The relay compares the RR_AUTH password in constant time. The web layer now passes upstream's ESLint, Prettier and rustfmt checks.
+
 ## 1.18.4
 
 - **Saved AI Style profiles can now be edited directly.** User profiles get an edit button with the usual look sliders (contrast, brightness, saturation, temperature, highlights, shadows, grain and vignette); the selected profile preview updates while editing, and changes can be saved or discarded. Built-in looks stay immutable and can be saved as a copy.

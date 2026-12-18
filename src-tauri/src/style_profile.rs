@@ -1676,10 +1676,10 @@ fn scale_look_adjustments(adjustments: &mut Value, fraction: f64) {
             if let Some(group) = obj.get_mut(&key) {
                 scale_nested_numbers(group, fraction);
             }
-        } else if CURVE_GROUPS.contains(&key.as_str()) {
-            if let Some(group) = obj.get_mut(&key) {
-                scale_curves(group, fraction);
-            }
+        } else if CURVE_GROUPS.contains(&key.as_str())
+            && let Some(group) = obj.get_mut(&key)
+        {
+            scale_curves(group, fraction);
         }
     }
 }
@@ -1698,10 +1698,10 @@ fn scale_nested_numbers(group: &mut Value, fraction: f64) {
                     *v = json!((num * fraction * 100.0).round() / 100.0);
                 }
             }
-        } else if !NESTED_UNSCALED_LEAVES.contains(&leaf_key.as_str()) {
-            if let Some(num) = leaf.as_f64() {
-                *leaf = json!((num * fraction * 100.0).round() / 100.0);
-            }
+        } else if !NESTED_UNSCALED_LEAVES.contains(&leaf_key.as_str())
+            && let Some(num) = leaf.as_f64()
+        {
+            *leaf = json!((num * fraction * 100.0).round() / 100.0);
         }
     }
 }
@@ -1715,15 +1715,15 @@ fn scale_curves(group: &mut Value, fraction: f64) {
             continue;
         };
         for point in points.iter_mut() {
-            if let Some(p) = point.as_object_mut() {
-                if let (Some(x), Some(y)) = (
+            if let Some(p) = point.as_object_mut()
+                && let (Some(x), Some(y)) = (
                     p.get("x").and_then(Value::as_f64),
                     p.get("y").and_then(Value::as_f64),
-                ) {
-                    // Blend the curve toward the identity line y = x.
-                    let new_y = x + (y - x) * fraction;
-                    p.insert("y".to_string(), json!((new_y * 100.0).round() / 100.0));
-                }
+                )
+            {
+                // Blend the curve toward the identity line y = x.
+                let new_y = x + (y - x) * fraction;
+                p.insert("y".to_string(), json!((new_y * 100.0).round() / 100.0));
             }
         }
     }
@@ -2054,12 +2054,12 @@ fn tag_weight(tag: &str) -> f64 {
 fn match_score(image_tags: &[String], profile: &StyleProfile) -> (f64, Vec<String>) {
     let normalized: Vec<String> = image_tags.iter().map(|t| normalize_tag(t)).collect();
 
-    if let Some(subject) = &profile.subject {
-        if !subject.trim().is_empty() {
-            let wanted = artist_tag(subject);
-            if normalized.iter().any(|t| *t == wanted) {
-                return (1.0, vec![wanted]);
-            }
+    if let Some(subject) = &profile.subject
+        && !subject.trim().is_empty()
+    {
+        let wanted = artist_tag(subject);
+        if normalized.contains(&wanted) {
+            return (1.0, vec![wanted]);
         }
     }
 
@@ -2070,7 +2070,7 @@ fn match_score(image_tags: &[String], profile: &StyleProfile) -> (f64, Vec<Strin
     let mut matched = Vec::new();
     for detect in &profile.detect_tags {
         let detect_norm = normalize_tag(detect);
-        if normalized.iter().any(|t| *t == detect_norm) {
+        if normalized.contains(&detect_norm) {
             matched.push(detect.clone());
         }
     }
@@ -2098,9 +2098,31 @@ fn match_score(image_tags: &[String], profile: &StyleProfile) -> (f64, Vec<Strin
 
 fn tags_for_path(path: &str) -> Vec<String> {
     let (_, sidecar_path) = parse_virtual_path(path);
-    crate::metadata::sidecar::load_sidecar(&sidecar_path)
-        .tags
-        .unwrap_or_default()
+    sidecar_tags(&crate::metadata::sidecar::load_sidecar(&sidecar_path).meta)
+}
+
+/// Keyword name of the artist keywords (`Artist > Name`) that `tag_artist_for_paths` writes
+const ARTIST_KEYWORD: &str = "Artist";
+
+/// The flat tags style matching works on: the leaf of every AI and user keyword, and `user:artist:<slug>` for
+/// `Artist > Name` keywords (RapidRAW 1.7.2 replaced the flat tag list with hierarchical keywords)
+fn sidecar_tags(meta: &crate::metadata::sidecar::Meta) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    for keyword in meta.keywords.iter().chain(&meta.from_ai) {
+        let tag = match keyword.as_slice() {
+            [parent, name] if parent.eq_ignore_ascii_case(ARTIST_KEYWORD) => artist_tag(name),
+            // a 1.18-and-older `user:artist:<slug>` tag, migrated by RapidRAW to the keyword `artist:<slug>`
+            [old] if normalize_tag(old).starts_with("artist:") => {
+                format!("user:{}", normalize_tag(old))
+            }
+            [.., leaf] => normalize_tag(leaf),
+            [] => continue,
+        };
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    tags
 }
 
 fn best_profile_for_tags<'a>(
@@ -2253,10 +2275,10 @@ pub(crate) fn analyze_scene(
 
     let mut reasons = Vec::new();
     if let Some(stats) = stats {
-        if let Some(iso) = stats.iso {
-            if iso >= 800 {
-                reasons.push(format!("ISO {iso}"));
-            }
+        if let Some(iso) = stats.iso
+            && iso >= 800
+        {
+            reasons.push(format!("ISO {iso}"));
         }
         if stats.luma_median < 0.22 {
             reasons.push("low-key exposure".to_string());
@@ -2678,7 +2700,7 @@ pub async fn suggest_style_profiles_for_paths(
         for path in paths {
             let (_, sidecar_path) = parse_virtual_path(&path);
             let sidecar = crate::metadata::sidecar::load_sidecar(&sidecar_path);
-            let tags = sidecar.tags.unwrap_or_default();
+            let tags = sidecar_tags(&sidecar.meta);
             let stats = stats_for_path(&app_handle, &path);
             let scene = analyze_scene(&tags, stats.as_deref(), &sidecar.exif);
             let base = recommend_candidates(&tags, &scene, &profiles, limit);
@@ -2713,7 +2735,7 @@ pub async fn suggest_style_profiles_for_paths(
                 let mut index = 0usize;
                 while candidates.len() < limit {
                     let (_, matched, profile) = &base[index % base.len()];
-                    let variant = make_session_variant(*profile, index);
+                    let variant = make_session_variant(profile, index);
                     let variant_id = variant.id.clone();
                     if let Ok(mut session) = session_variants().lock() {
                         session.insert(variant_id, variant.clone());
@@ -3173,7 +3195,12 @@ pub fn assign_artist_to_paths(
     if tag == "user:artist:" {
         return Err("Artist name cannot be empty".to_string());
     }
-    crate::library::tagging::add_tag_for_paths(paths, tag.clone(), app_handle)?;
+    let _ = app_handle;
+    crate::library::tagging::add_keywords_for_paths(
+        paths,
+        vec![vec![ARTIST_KEYWORD.to_string(), artist.trim().to_string()]],
+        Some(false),
+    )?;
     Ok(tag)
 }
 
@@ -3205,7 +3232,6 @@ pub async fn match_style_profiles_for_paths(
                 recommend_candidates(&tags, &scene, &profiles, 1)
                     .into_iter()
                     .next()
-                    .map(|(score, matched, profile)| (score, matched, profile))
             } else {
                 None
             };
@@ -3423,7 +3449,7 @@ pub(crate) fn auto_baseline_for_image(
 ) -> Value {
     let base_for_exposure = if base_adjustments
         .as_object()
-        .map_or(true, |object| object.is_empty())
+        .is_none_or(|object| object.is_empty())
     {
         // No source path here: the camera-specific develop defaults are
         // already part of `base_adjustments` whenever they apply.
@@ -3467,7 +3493,7 @@ fn auto_baseline_cache_key(
     let modified = fs::metadata(source_path).ok()?.modified().ok()?;
     let mtime = modified.duration_since(UNIX_EPOCH).ok()?.as_nanos();
     Some(format!(
-        "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}",
+        "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}",
         source_path.to_string_lossy(),
         mtime,
         settings.enable_baseline_exposure,
@@ -3476,7 +3502,7 @@ fn auto_baseline_cache_key(
         settings.raw_highlight_compression,
         settings.processing_backend,
         settings.white_balance_mode,
-        settings.linear_raw_mode
+        settings.capture_sharpening
     ))
 }
 
@@ -3508,7 +3534,7 @@ fn auto_baseline_for_path(path: &str, app_handle: &AppHandle) -> Option<Value> {
             crate::library::file_ops::read_file_mapped(&source_path).map(|map| map.to_vec())
         })
         .ok()?;
-    let (image, _) = crate::decode::image_loader::load_and_composite(
+    let (image, _) = crate::decode::image_loader::load_and_prepare(
         &bytes,
         &source_path_str,
         &base,
@@ -5072,7 +5098,7 @@ mod tests {
         let mut adjustments = look_inputs();
         adapt_look_to_photo(&mut adjustments, &adapt_profile(), &stats, &[]);
         let temperature = adjustments["temperature"].as_f64().unwrap();
-        assert!(temperature < 0.0 && temperature >= -6.0, "{temperature}");
+        assert!((-6.0..0.0).contains(&temperature), "{temperature}");
     }
 
     #[test]
@@ -5843,7 +5869,7 @@ mod real_edit_targets {
         let bytes = std::fs::read(&source_path).unwrap();
         let settings = crate::app::settings::AppSettings::default();
         let base = crate::render::adjustment_utils::default_adjustments(&source_path);
-        let (image, _) = crate::decode::image_loader::load_and_composite(
+        let (image, _) = crate::decode::image_loader::load_and_prepare(
             &bytes,
             &source_path_str,
             &base,

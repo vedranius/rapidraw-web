@@ -23,12 +23,16 @@ on:
 permissions:
   contents: read
   issues: write
+  pull-requests: write
+  id-token: write
 
 concurrency: rrweb-sync
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    env:
+      HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,27 +47,105 @@ jobs:
           git fetch upstream --tags --force --quiet
 
       - name: Merge upstream main
+        id: merge
         if: github.event_name != 'push'
         run: |
-          if git merge --no-edit upstream/main; then
-            git push origin HEAD:main
-          else
-            # Locale files always conflict when upstream adds keys: merge them
-            # semantically, then continue only if no other conflict remains.
+          BEHIND=$(git rev-list --count HEAD..upstream/main)
+          echo "behind=$BEHIND" >> "$GITHUB_OUTPUT"
+          [ "$BEHIND" -gt 0 ] || { echo "main already contains upstream/main"; echo "result=none" >> "$GITHUB_OUTPUT"; exit 0; }
+          if ! git merge --no-edit upstream/main; then
+            # Locale files always conflict when upstream adds keys: merge them semantically.
             node rrweb/merge-locales.mjs
             if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
-              git merge --abort
-              gh issue create -R "$GITHUB_REPOSITORY" -t "Upstream merge konflikt" \
-                -b "upstream/main se ne može automatski spojiti u main. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-              exit 1
+              git diff --name-only --diff-filter=U > /tmp/conflicts.txt
+              echo "result=conflict" >> "$GITHUB_OUTPUT"; exit 0
             fi
             git commit --no-edit
-            git push origin HEAD:main
           fi
-        env: { GH_TOKEN: '${{ github.token }}' }
+          echo "result=merged" >> "$GITHUB_OUTPUT"
+
+      # The same checks a person runs after a merge (rrweb/UPSTREAM_SYNC.md). A merge that does not
+      # build never reaches main; it goes to the upstream-sync branch instead.
+      - uses: actions/setup-node@v4
+        if: steps.merge.outputs.result == 'merged' || steps.merge.outputs.result == 'conflict'
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.merge.outputs.result == 'merged' || steps.merge.outputs.result == 'conflict'
+      - name: System deps
+        if: steps.merge.outputs.result == 'merged' || steps.merge.outputs.result == 'conflict'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
+          mkdir -p dist
+          cat > /tmp/verify.sh <<'SH'
+          set -e
+          npm ci --no-audit --no-fund
+          npx tsc --noEmit
+          node rrweb/check-shims.mjs
+          node --test rrweb/relay/*.test.mjs rrweb/relay/test/*.test.mjs
+          node rrweb/mcp/generate.mjs
+          (cd src-tauri && cargo check --lib --tests)
+          SH
+          chmod +x /tmp/verify.sh
+
+      - name: Verify the merge
+        id: verify
+        if: steps.merge.outputs.result == 'merged'
+        continue-on-error: true
+        run: /tmp/verify.sh
+
+      - name: Push to main
+        if: steps.merge.outputs.result == 'merged' && steps.verify.outcome == 'success'
+        run: |
+          # generate.mjs may refresh the MCP catalog for new upstream adjustments
+          if [ -n "$(git status --porcelain)" ]; then git add -A && git commit -m "Refresh the MCP catalog for upstream"; fi
+          git push origin HEAD:main
+
+      # Conflict or a merge that does not build: Claude Code resolves it on the upstream-sync branch with the rules in
+      # rrweb/UPSTREAM_SYNC.md, through the Claude subscription (secret CLAUDE_CODE_OAUTH_TOKEN, `claude setup-token`).
+      - name: Resolve with Claude Code
+        id: claude
+        if: (steps.merge.outputs.result == 'conflict' || steps.verify.outcome == 'failure') && env.HAS_CLAUDE == 'true'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.RRWEB_PAT }}
+          prompt: |
+            This checkout of vedranius/rapidraw-web is in the middle of merging CyberTimon/RapidRAW upstream/main
+            (${{ steps.merge.outputs.result == 'conflict' && 'with conflicts: see git status' || 'the merge is committed but /tmp/verify.sh fails' }}).
+            Read rrweb/UPSTREAM_SYNC.md and AGENTS.md, then resolve every conflict and fix the build following those rules
+            (upstream wins; keep our layer as small additive hooks; adapt our call sites). Do not commit and do not push.
+            Finish when `bash /tmp/verify.sh` passes. Then append one dated line under "Merges done by hand" in
+            rrweb/UPSTREAM_SYNC.md saying what upstream changed and what you adapted.
+          claude_args: --model claude-opus-5-5 --max-turns 200 --allowedTools "Bash,Read,Edit,Write,Glob,Grep"
+
+      - name: Open a pull request or an issue
+        if: steps.merge.outputs.result == 'conflict' || steps.verify.outcome == 'failure'
+        env: { GH_TOKEN: '${{ secrets.RRWEB_PAT }}' }
+        run: |
+          RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "${{ steps.claude.outcome }}" = success ] && [ -z "$(git diff --name-only --diff-filter=U)" ] && /tmp/verify.sh; then
+            git add -A
+            git commit --no-edit 2>/dev/null || git commit -m "Adapt rapidraw-web to upstream RapidRAW"
+            git push --force origin HEAD:refs/heads/upstream-sync
+            if [ -z "$(gh pr list -R "$GITHUB_REPOSITORY" --head upstream-sync --json number -q '.[].number')" ]; then
+              gh pr create -R "$GITHUB_REPOSITORY" --base main --head upstream-sync -t "Upstream RapidRAW sync" \
+                -b "Claude Code merged upstream/main and adapted rapidraw-web (rules: rrweb/UPSTREAM_SYNC.md). Merge with a **merge commit**, never squash. Run: $RUN"
+            fi
+            exit 0
+          fi
+          FILES=$(cat /tmp/conflicts.txt 2>/dev/null | sed 's/^/- /')
+          gh issue create -R "$GITHUB_REPOSITORY" -t "Upstream merge konflikt" \
+            -b "upstream/main (${{ steps.merge.outputs.behind }} commitova) se ne može automatski spojiti u main. ${FILES:+Konflikti:
+          $FILES
+          }Pravila: rrweb/UPSTREAM_SYNC.md. Za automatsko rješavanje postavi secret CLAUDE_CODE_OAUTH_TOKEN (\`claude setup-token\`). Run: $RUN"
+          exit 1
 
       - name: Plan release
         id: plan
+        # only a commit that is on main: nothing new upstream, a verified merge, or a VERSION push
+        if: github.event_name == 'push' || steps.merge.outputs.result == 'none' || (steps.merge.outputs.result == 'merged' && steps.verify.outcome == 'success')
         run: |
           # The tag names the RapidRAW version actually present in this commit.
           UP="${{ github.event.inputs.upstream_tag }}"

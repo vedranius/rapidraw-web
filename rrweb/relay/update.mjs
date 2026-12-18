@@ -2,7 +2,8 @@
 // request downloads the matching installer and installs it, then RapidRAW Web restarts by itself.
 //   Windows   …_windows_x64-setup.exe   run with /P /R /UPDATE (passive NSIS: closes the app, installs, starts it again)
 //   macOS     …_macos_<arch>.dmg        mounted, the .app replaced in place, quarantine removed, started again
-//   Linux     …_linux_<arch>.AppImage   the AppImage file replaced in place and started again
+//   Linux     …_linux_<arch>.AppImage   the AppImage file replaced in place and started again; an extracted AppImage
+//                                       (--appimage-extract, e.g. without FUSE) is extracted again next to it and swapped
 //             …_linux_<arch>.deb/.rpm   installed with pkexec (desktop) or passwordless sudo (server), then restarted
 //                                       (the systemd user service with systemctl --user restart)
 // Only the bundled relay (started by the bridge, which passes RR_TAG) installs; run.sh/run.ps1 only report updates.
@@ -40,6 +41,9 @@ export function installKind({ platform = process.platform, env = process.env, ex
   }
   if (platform === 'linux') {
     if (env.APPIMAGE) return { kind: 'appimage', file: env.APPIMAGE };
+    // an extracted AppImage (squashfs-root/AppRun): AppRun sets APPDIR; the bridge runs from <dir>/usr/bin
+    const dir = env.APPDIR ?? /^(.*)\/usr\/bin\/[^/]+$/.exec(execPath)?.[1];
+    if (dir && !dir.startsWith('/usr') && exists(path.posix.join(dir, 'AppRun'))) return { kind: 'appdir', dir };
     if (execPath.startsWith('/usr/')) return { kind: exists('/etc/debian_version') ? 'deb' : 'rpm' };
   }
   return null;
@@ -51,6 +55,7 @@ export function pickAsset(assets, { kind }, arch = process.arch) {
     nsis: '_windows_x64-setup.exe',
     dmg: `_macos_${a}.dmg`,
     appimage: `_linux_${a}.AppImage`,
+    appdir: `_linux_${a}.AppImage`,
     deb: `_linux_${a}.deb`,
     rpm: `_linux_${a}.rpm`,
   }[kind];
@@ -182,6 +187,32 @@ export function createUpdater({ work, headless = false, quitBridge = () => {}, n
           helper(`mv -f ${sh(file)} ${sh(install.file)} && chmod +x ${sh(install.file)}\nsetsid ${sh(install.file)} >/dev/null 2>&1 &`);
           set({ phase: 'restarting' });
           quitBridge();
+        } else if (install.kind === 'appdir') {
+          // extract the new AppImage next to the running copy, swap the folders (the running processes keep their
+          // files open), then restart: the systemd service as a whole, otherwise the new AppRun
+          fs.chmodSync(file, 0o755);
+          const parent = path.dirname(install.dir);
+          const fresh = `${install.dir}.new`, old = `${install.dir}.old`;
+          fs.rmSync(fresh, { recursive: true, force: true });
+          const stage = fs.mkdtempSync(path.join(parent, '.rrweb-extract-'));
+          const x = spawnSync(file, ['--appimage-extract'], { cwd: stage, stdio: 'ignore' });
+          if (x.status !== 0 || !fs.existsSync(path.join(stage, 'squashfs-root', 'AppRun'))) {
+            fs.rmSync(stage, { recursive: true, force: true });
+            throw new Error(`could not extract the new AppImage (exit ${x.status})`);
+          }
+          fs.renameSync(path.join(stage, 'squashfs-root'), fresh);
+          fs.rmSync(stage, { recursive: true, force: true });
+          fs.rmSync(old, { recursive: true, force: true });
+          fs.renameSync(install.dir, old);
+          fs.renameSync(fresh, install.dir);
+          set({ phase: 'restarting' });
+          if (process.env.INVOCATION_ID) {
+            helper(`rm -rf ${sh(old)}`);
+            detached('systemctl', ['--user', 'restart', '--no-block', 'rapidraw-web']);
+          } else {
+            helper(`rm -rf ${sh(old)}\nsetsid ${sh(path.join(install.dir, 'AppRun'))} >/dev/null 2>&1 &`);
+            quitBridge();
+          }
         } else {
           linuxPackage(file);
           set({ phase: 'restarting' });

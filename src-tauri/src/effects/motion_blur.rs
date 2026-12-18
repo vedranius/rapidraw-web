@@ -11,8 +11,8 @@ use wgpu::util::DeviceExt;
 
 use crate::masks::transform::{TransformParams, generate_edge_clamped_bitmap};
 use crate::render::adjustment_utils::is_tool_active;
-use crate::render::geometry::get_geometry_params_from_json;
 use crate::render::gpu::context::GpuContext;
+use crate::render::source::RenderSource;
 use crate::render::uniforms::MAX_MASKS;
 
 const MAX_LINEAR_LENGTH: f32 = 0.15;
@@ -47,7 +47,6 @@ const SEGMENTED_TYPES: [&str; 6] = [
 ];
 const DEFAULT_HIGHLIGHTS: f64 = 30.0;
 const DEFAULT_DEPTH: f64 = 50.0;
-const DEFAULT_SHUTTER: f64 = 180.0;
 const MAX_SHUTTER: f32 = 720.0;
 const SHUTTER_TYPE: &str = "shutter";
 const FIELD_PASSES: u32 = 3;
@@ -102,15 +101,14 @@ pub struct MotionBlurs {
 
 impl MotionBlurs {
     pub fn new(
-        path: &str,
-        adjustments: &Value,
+        source: &RenderSource,
         size: (u32, u32),
         crop_offset: (f32, f32),
         extent: f32,
     ) -> Self {
-        let blurs = from_adjustments(adjustments);
+        let blurs = from_adjustments(source.adjustments);
         let depth = uses_depth(&blurs)
-            .then(|| depth_map(path, adjustments, size, crop_offset, extent))
+            .then(|| depth_map(source, size, crop_offset, extent))
             .flatten()
             .map(Arc::new);
         Self { blurs, depth }
@@ -128,15 +126,8 @@ pub struct Shutter {
     pub footage: bool,
 }
 
-pub fn footage_shutter(adj: &Value) -> bool {
-    adj["motionBlurType"].as_str() == Some(SHUTTER_TYPE)
-        && adj["motionBlurFootage"].as_bool().unwrap_or(true)
-        && is_tool_active(adj, "motionBlur")
-}
-
 pub fn shutter(adj: &Value) -> Option<Shutter> {
-    let angle =
-        (adj["motionBlurShutter"].as_f64().unwrap_or(DEFAULT_SHUTTER) as f32).min(MAX_SHUTTER);
+    let angle = (adj["motionBlurShutter"].as_f64().unwrap_or(0.0) as f32).min(MAX_SHUTTER);
     (adj["motionBlurType"].as_str() == Some(SHUTTER_TYPE)
         && angle > 0.0
         && is_tool_active(adj, "motionBlur"))
@@ -225,17 +216,25 @@ fn uses_depth(blurs: &[MotionBlur]) -> bool {
 }
 
 fn depth_map(
-    path: &str,
-    adjustments: &Value,
+    source: &RenderSource,
     (width, height): (u32, u32),
     crop_offset: (f32, f32),
     extent: f32,
 ) -> Option<GrayImage> {
+    let adjustments = source.adjustments;
     let data_url = adjustments["motionBlurDepthMap"]
         .as_str()
         .filter(|map| !map.is_empty())?;
-    let geometry = get_geometry_params_from_json(path, adjustments);
-    let map = crate::effects::maps::resolve_luma_map(data_url, adjustments, Some(&geometry))?;
+    let map = crate::effects::maps::resolve_luma_map(
+        data_url,
+        adjustments,
+        source.transform.warp.as_ref(),
+    )?;
+    let (map, _) = crate::effects::maps::followed_luma_map(
+        map,
+        crate::effects::maps::effect_map_key(data_url, adjustments),
+        source.follow().as_deref(),
+    );
     let longest = map.width().max(map.height());
     if map.width() < 2 || map.height() < 2 || extent < 1.0 {
         return None;
@@ -997,6 +996,7 @@ impl MotionBlurPipelines {
             format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         };
 
         Self {
@@ -1024,12 +1024,19 @@ impl MotionBlurPipelines {
             dummy_view: device
                 .create_texture(&dummy_desc)
                 .create_view(&Default::default()),
-            dummy_layers: device.create_texture(&dummy_desc).create_view(
-                &wgpu::TextureViewDescriptor {
+            dummy_layers: device
+                .create_texture(&wgpu::TextureDescriptor {
+                    size: wgpu::Extent3d {
+                        width: 1,
+                        height: 1,
+                        depth_or_array_layers: 2,
+                    },
+                    ..dummy_desc
+                })
+                .create_view(&wgpu::TextureViewDescriptor {
                     dimension: Some(wgpu::TextureViewDimension::D2Array),
                     ..Default::default()
-                },
-            ),
+                }),
             dummy_storage_view: device
                 .create_texture(&wgpu::TextureDescriptor {
                     usage: wgpu::TextureUsages::STORAGE_BINDING,
@@ -1072,6 +1079,7 @@ impl MotionBlurPipelines {
                     format: wgpu::TextureFormat::R8Unorm,
                     usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 },
                 wgpu::util::TextureDataOrder::MipMajor,
                 depth.as_raw(),
@@ -1360,6 +1368,7 @@ pub fn render(
             format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     };
     let out_of_memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
@@ -1414,6 +1423,7 @@ pub fn render(
             format: mask_texture.format(),
             usage: mask_texture.usage(),
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     });
 
@@ -1488,30 +1498,39 @@ pub fn render(
     let mut current: Option<usize> = None;
     for plan in &plans {
         let matte = plan.matte.as_ref().map(|matte| {
-            device
-                .create_texture_with_data(
-                    &context.queue,
-                    &wgpu::TextureDescriptor {
-                        label: Some("Motion Blur Matte"),
-                        size: wgpu::Extent3d {
-                            width,
-                            height,
-                            depth_or_array_layers: 1,
-                        },
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: wgpu::TextureFormat::R8Unorm,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                    },
-                    wgpu::util::TextureDataOrder::MipMajor,
-                    matte.as_raw(),
-                )
-                .create_view(&wgpu::TextureViewDescriptor {
-                    dimension: Some(wgpu::TextureViewDimension::D2Array),
-                    ..Default::default()
-                })
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Motion Blur Matte"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 2,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::R8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+            context.queue.write_texture(
+                texture.as_image_copy(),
+                matte.as_raw(),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(width),
+                    rows_per_image: Some(height),
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            })
         });
         let for_plan = MotionParams::for_plan(plan, is_raw, grain, row_words);
         let base = MotionParams {

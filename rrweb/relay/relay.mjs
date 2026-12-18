@@ -27,7 +27,7 @@ import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { format, promisify } from 'node:util';
@@ -70,7 +70,12 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
   '.wasm': 'application/wasm', '.tif': 'image/tiff', '.tiff': 'image/tiff' };
 const SPEED = randomBytes(16 << 20); // random, so a proxy or gzip can't shrink it
 const isLoopback = (a = '') => a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
-const authed = (req) => !AUTH || req.headers.authorization === AUTH;
+// constant-time compare, so the password can't be guessed byte by byte from response times
+const authed = (req) => {
+  if (!AUTH) return true;
+  const got = Buffer.from(String(req.headers.authorization ?? '')), want = Buffer.from(AUTH);
+  return got.length === want.length && timingSafeEqual(got, want);
+};
 const underRoots = (p) => ROOTS.some((r) => p === r || p.startsWith(r + path.sep));
 // Browsers always send Origin: accept only our own host (or RR_ORIGINS), so another website can't reach /ipc and /fm
 const ORIGINS = (process.env.RR_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);

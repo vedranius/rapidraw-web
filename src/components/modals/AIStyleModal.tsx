@@ -187,11 +187,7 @@ function HistogramStrip({ src }: { src: string }) {
   }, [src]);
 
   const warning =
-    !!stats &&
-    (stats.highlightClip > 0.03 ||
-      stats.shadowClip > 0.15 ||
-      stats.median < 0.035 ||
-      stats.median > 0.85);
+    !!stats && (stats.highlightClip > 0.03 || stats.shadowClip > 0.15 || stats.median < 0.035 || stats.median > 0.85);
   const exposureLabel = !stats
     ? t('modals.aiStyle.histogramPending')
     : stats.highlightClip > 0.03
@@ -369,7 +365,7 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
   const pathCount = targetPaths.length;
   const targetKey = useMemo(() => targetPaths.join('\n'), [targetPaths]);
   const currentSuggestion = suggestions[suggestionIndex] ?? suggestions[0] ?? null;
-  const currentAssignment = currentSuggestion ? assignments[currentSuggestion.path] ?? null : null;
+  const currentAssignment = currentSuggestion ? (assignments[currentSuggestion.path] ?? null) : null;
   const assignedCount = useMemo(
     () => suggestions.filter((suggestion) => !!assignments[suggestion.path]).length,
     [assignments, suggestions],
@@ -394,10 +390,7 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
     () => currentSuggestion?.candidates.slice(0, styleCount).map((candidate) => candidate.profile) ?? [],
     [currentSuggestion, styleCount],
   );
-  const suggestionKey = useMemo(
-    () => suggestionProfiles.map((profile) => profile.id).join('|'),
-    [suggestionProfiles],
-  );
+  const suggestionKey = useMemo(() => suggestionProfiles.map((profile) => profile.id).join('|'), [suggestionProfiles]);
 
   useEffect(() => {
     if (isOpen) {
@@ -489,38 +482,38 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
     setMatches(result);
   }, [pathCount, targetPaths, minScore]);
 
-  const loadSuggestions = useCallback(async (paths: string[], limit = styleCount) => {
-    if (paths.length === 0) {
+  const loadSuggestions = useCallback(
+    async (paths: string[], limit = styleCount) => {
+      if (paths.length === 0) {
+        setSuggestions([]);
+        setAssignments({});
+        return;
+      }
+      setSuggestionsLoading(true);
       setSuggestions([]);
-      setAssignments({});
-      return;
-    }
-    setSuggestionsLoading(true);
-    setSuggestions([]);
-    setSuggestionIndex(0);
-    setAssignments({});
-    try {
-      const result = await invoke<StyleSuggestion[]>(Invokes.SuggestStyleProfilesForPaths, {
-        paths,
-        limit,
-      });
-      setSuggestions(result);
-      setAssignments(
-        Object.fromEntries(
-          result.map((suggestion) => [
-            suggestion.path,
-            suggestion.candidates[0]?.profile.id ?? null,
-          ]),
-        ),
-      );
       setSuggestionIndex(0);
-    } catch (err) {
-      console.error('Could not suggest style profiles:', err);
-      setSuggestions([]);
-    } finally {
-      setSuggestionsLoading(false);
-    }
-  }, [styleCount]);
+      setAssignments({});
+      try {
+        const result = await invoke<StyleSuggestion[]>(Invokes.SuggestStyleProfilesForPaths, {
+          paths,
+          limit,
+        });
+        setSuggestions(result);
+        setAssignments(
+          Object.fromEntries(
+            result.map((suggestion) => [suggestion.path, suggestion.candidates[0]?.profile.id ?? null]),
+          ),
+        );
+        setSuggestionIndex(0);
+      } catch (err) {
+        console.error('Could not suggest style profiles:', err);
+        setSuggestions([]);
+      } finally {
+        setSuggestionsLoading(false);
+      }
+    },
+    [styleCount],
+  );
 
   // Full reload: only when the modal opens or the selection changes. Deliberately
   // not tied to minScore/loadMatches so dragging the threshold slider does not
@@ -606,7 +599,12 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
   }, [isOpen, tab, selectedProfile, intensity, targetKey]);
 
   useEffect(() => {
-    if (!isOpen || (tab !== 'matches' && tab !== 'interactive') || !currentSuggestion || suggestionProfiles.length === 0) {
+    if (
+      !isOpen ||
+      (tab !== 'matches' && tab !== 'interactive') ||
+      !currentSuggestion ||
+      suggestionProfiles.length === 0
+    ) {
       setSuggestionPreviews({});
       setSuggestionPreviewLoading(false);
       return;
@@ -643,15 +641,18 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
     return () => clearTimeout(timer);
   }, [isOpen, tab, targetKey, currentSuggestion, suggestionKey, intensity, suggestionProfiles]);
 
-  const takeSidecarSnapshot = useCallback(async (paths: string[] = targetPaths): Promise<SidecarSnapshot[]> => {
-    try {
-      return await invoke<SidecarSnapshot[]>(Invokes.SnapshotSidecars, { paths });
-    } catch (err) {
-      // A failed snapshot must never block the actual style application.
-      console.error('Could not snapshot sidecars for undo:', err);
-      return [];
-    }
-  }, [targetPaths]);
+  const takeSidecarSnapshot = useCallback(
+    async (paths: string[] = targetPaths): Promise<SidecarSnapshot[]> => {
+      try {
+        return await invoke<SidecarSnapshot[]>(Invokes.SnapshotSidecars, { paths });
+      } catch (err) {
+        // A failed snapshot must never block the actual style application.
+        console.error('Could not snapshot sidecars for undo:', err);
+        return [];
+      }
+    },
+    [targetPaths],
+  );
 
   const restoreAfterApply = useCallback(
     async (snapshot: SidecarSnapshot[], paths: string[] = targetPaths) => {
@@ -808,11 +809,7 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
         profileId: currentAssignment,
         intensity,
       });
-      showApplied(
-        t('modals.aiStyle.assignedOne', { name: path.split(/[\\/]/).pop() }),
-        snapshot,
-        [path],
-      );
+      showApplied(t('modals.aiStyle.assignedOne', { name: path.split(/[\\/]/).pop() }), snapshot, [path]);
       await onApplied();
       if (advance) {
         if (suggestionIndex < suggestions.length - 1) {
@@ -963,11 +960,7 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
         useAi: useAi && (aiStatus?.available ?? false),
       });
       setCandidates(list);
-      if (
-        useAi &&
-        aiStatus?.available &&
-        !list.some((candidate) => candidate.id.startsWith('generated-ai-'))
-      ) {
+      if (useAi && aiStatus?.available && !list.some((candidate) => candidate.id.startsWith('generated-ai-'))) {
         // The status probe succeeded but the expansion call did not: be honest
         // instead of silently presenting the local fallback as an AI result.
         toast.info(t('modals.aiStyle.aiFallback'));
@@ -984,10 +977,7 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
   const toggleIngredient = (phrase: string) => {
     setPrompt((current) => {
       if (promptHasPhrase(current, phrase)) {
-        const without = current.replace(
-          new RegExp(`(^|[^a-z0-9])${escapeRegExp(phrase)}(?=[^a-z0-9]|$)`, 'i'),
-          ' ',
-        );
+        const without = current.replace(new RegExp(`(^|[^a-z0-9])${escapeRegExp(phrase)}(?=[^a-z0-9]|$)`, 'i'), ' ');
         return without.replace(/\s+/g, ' ').trim();
       }
       return `${current.trim()} ${phrase}`.trim();
@@ -1055,9 +1045,7 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
   const editSavedProfile = (id: string, key: string, value: number) => {
     setProfiles((current) =>
       current.map((profile) =>
-        profile.id === id
-          ? { ...profile, adjustments: { ...profile.adjustments, [key]: value } }
-          : profile,
+        profile.id === id ? { ...profile, adjustments: { ...profile.adjustments, [key]: value } } : profile,
       ),
     );
   };
@@ -1690,49 +1678,49 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
       {selectedProfile && targetPaths[0] && (
         <>
           <div className="relative mx-auto aspect-square w-full max-w-[320px] overflow-hidden rounded-lg border border-border-color bg-black">
-          {profilePreview?.id === selectedProfile.id ? (
-            <>
-              <img
-                src={showProfileBase && profilePreview.base ? profilePreview.base : profilePreview.look}
-                alt={selectedProfile.name}
-                className="h-full w-full cursor-zoom-in object-contain"
-                onClick={() =>
-                  profilePreview &&
-                  setPreviewLightbox({
-                    src: showProfileBase && profilePreview.base ? profilePreview.base : profilePreview.look,
-                    title: selectedProfile.name,
-                  })
-                }
-              />
-              <div className="absolute left-2 top-2 max-w-[70%] truncate rounded bg-black/60 px-2 py-1 text-[10px] text-white/80">
-                {selectedProfile.name}
+            {profilePreview?.id === selectedProfile.id ? (
+              <>
+                <img
+                  src={showProfileBase && profilePreview.base ? profilePreview.base : profilePreview.look}
+                  alt={selectedProfile.name}
+                  className="h-full w-full cursor-zoom-in object-contain"
+                  onClick={() =>
+                    profilePreview &&
+                    setPreviewLightbox({
+                      src: showProfileBase && profilePreview.base ? profilePreview.base : profilePreview.look,
+                      title: selectedProfile.name,
+                    })
+                  }
+                />
+                <div className="absolute left-2 top-2 max-w-[70%] truncate rounded bg-black/60 px-2 py-1 text-[10px] text-white/80">
+                  {selectedProfile.name}
+                </div>
+                {profilePreview.base && (
+                  <button
+                    type="button"
+                    className="absolute bottom-2 right-2 rounded bg-black/70 px-2 py-1 text-[11px] text-white transition-colors hover:bg-black/90"
+                    onPointerDown={() => setShowProfileBase(true)}
+                    onPointerUp={() => setShowProfileBase(false)}
+                    onPointerLeave={() => setShowProfileBase(false)}
+                    onPointerCancel={() => setShowProfileBase(false)}
+                  >
+                    {showProfileBase ? t('modals.aiStyle.after') : t('modals.aiStyle.before')}
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="flex h-20 items-center justify-center gap-2 text-xs text-text-secondary">
+                {profilePreviewFailed ? (
+                  t('modals.aiStyle.promptPreviewFailed')
+                ) : (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {t('modals.aiStyle.promptPreviewPending')}
+                  </>
+                )}
               </div>
-              {profilePreview.base && (
-                <button
-                  type="button"
-                  className="absolute bottom-2 right-2 rounded bg-black/70 px-2 py-1 text-[11px] text-white transition-colors hover:bg-black/90"
-                  onPointerDown={() => setShowProfileBase(true)}
-                  onPointerUp={() => setShowProfileBase(false)}
-                  onPointerLeave={() => setShowProfileBase(false)}
-                  onPointerCancel={() => setShowProfileBase(false)}
-                >
-                  {showProfileBase ? t('modals.aiStyle.after') : t('modals.aiStyle.before')}
-                </button>
-              )}
-            </>
-          ) : (
-            <div className="flex h-20 items-center justify-center gap-2 text-xs text-text-secondary">
-              {profilePreviewFailed ? (
-                t('modals.aiStyle.promptPreviewFailed')
-              ) : (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  {t('modals.aiStyle.promptPreviewPending')}
-                </>
-              )}
-            </div>
-          )}
-        </div>
+            )}
+          </div>
           <Text variant={TextVariants.small} className="text-center text-text-secondary">
             {t('modals.aiStyle.promptPreviewNote', { name: previewName })}
           </Text>
@@ -1988,9 +1976,7 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
     }
     const currentPath = currentSuggestion.path;
     const currentStyle = styleGroups.find((group) => group.paths.includes(currentPath))?.profile;
-    const largePreview = currentAssignment
-      ? suggestionPreviews[currentAssignment]
-      : thumbnails[currentPath];
+    const largePreview = currentAssignment ? suggestionPreviews[currentAssignment] : thumbnails[currentPath];
     const fileName = currentPath.split(/[\\/]/).pop() ?? '';
 
     return (
@@ -2118,15 +2104,17 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
                   <button
                     type="button"
                     className="relative block h-20 w-full bg-black/30"
-                    onClick={() =>
-                      preview && setPreviewLightbox({ src: preview, title: candidate.profile.name })
-                    }
+                    onClick={() => preview && setPreviewLightbox({ src: preview, title: candidate.profile.name })}
                   >
                     {preview ? (
                       <img src={preview} alt={candidate.profile.name} className="h-full w-full object-cover" />
                     ) : (
                       <span className="flex h-full w-full items-center justify-center text-[10px] text-text-secondary">
-                        {suggestionPreviewLoading ? <Loader2 size={12} className="animate-spin" /> : t('modals.aiStyle.noPreview')}
+                        {suggestionPreviewLoading ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          t('modals.aiStyle.noPreview')
+                        )}
                       </span>
                     )}
                     {assigned && (
@@ -2245,10 +2233,7 @@ export default function AIStyleModal({ isOpen, onClose, targetPaths, thumbnails,
         {scene.reasons.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {scene.reasons.slice(0, 4).map((reason) => (
-              <span
-                key={reason}
-                className="rounded bg-bg-primary px-1.5 py-0.5 text-[9px] text-text-secondary"
-              >
+              <span key={reason} className="rounded bg-bg-primary px-1.5 py-0.5 text-[9px] text-text-secondary">
                 {reason}
               </span>
             ))}

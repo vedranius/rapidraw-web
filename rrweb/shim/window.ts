@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped Tauri/WebSocket payloads */
 // A window makes no sense in a browser: every method is an async no-op.
 // If the last argument is a callback (onResized, listen...), it returns an unlisten fn.
 const stub: any = new Proxy({}, {

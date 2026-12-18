@@ -297,6 +297,7 @@ pub async fn rrweb_resolve_ai(
                 let r = crate::ai::jobs::ensure_ready_with(
                     &app_handle,
                     &path,
+                    &std::sync::atomic::AtomicBool::new(false),
                     skip_denoise.unwrap_or(false),
                 );
                 ResolveResult {
@@ -328,7 +329,9 @@ pub struct Health {
 pub async fn rrweb_health() -> Result<Health, String> {
     tokio::task::spawn_blocking(|| {
         use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-        let mut sys = System::new();
+        let mut sys = System::new()
+            .or_else(|_| System::new_with_specifics(sysinfo::RefreshKind::nothing()))
+            .map_err(|e| e.to_string())?;
         sys.refresh_memory();
         let pid = Pid::from_u32(std::process::id());
         let refresh = ProcessRefreshKind::nothing().with_cpu().with_memory();
@@ -340,7 +343,7 @@ pub async fn rrweb_health() -> Result<Health, String> {
         let (rss, cpu) = sys
             .process(pid)
             .map_or((0, 0.0), |p| (p.memory(), p.cpu_usage()));
-        Health {
+        Ok(Health {
             rss_bytes: rss,
             cpu_percent: cpu,
             cores: std::thread::available_parallelism().map_or(1, |n| n.get()),
@@ -348,10 +351,10 @@ pub async fn rrweb_health() -> Result<Health, String> {
             available_memory: sys.available_memory(),
             ai_threads: crate::ai::models::ai_cpu_threads(),
             ai_jobs: crate::ai::jobs::get_ai_jobs_status(),
-        }
+        })
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

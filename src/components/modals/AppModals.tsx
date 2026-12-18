@@ -16,9 +16,10 @@ import AIStyleModal from './AIStyleModal';
 import EditAgentModal from './EditAgentModal';
 import McpHost from '../../agent/McpHost';
 import CollageModal from './CollageModal';
+import OrganizeModals from './OrganizeModals';
 import { ProjectSwitcher, TimelapseModal } from '../../store/videoIntegration';
 import { AppSettings } from '../../types/settings';
-import { ImageFlag, AlbumItem, AlbumGroup, MergeSettings } from '../../types/library';
+import { AlbumItem, AlbumGroup, MergeSettings } from '../../types/library';
 import { CopyPasteSettings } from '../../utils/adjustments';
 import { reloadAdjustmentsForPaths } from '../../hooks/useEditorActions';
 import { globalImageCache } from '../../utils/ImageLRUCache';
@@ -33,9 +34,6 @@ export interface AppModalsProps {
   handleRenameFolder: (newName: string) => Promise<void>;
   handleSaveRename: (nameTemplate: string) => Promise<void>;
   handleStartImport: (settings: any) => Promise<void>;
-  handleSetFlag: (flag: ImageFlag | null, paths?: string[]) => void;
-  handleRate: (rating: number, paths?: string[]) => void;
-  executeDelete: (paths: string[], options: any) => Promise<void>;
   handleSaveCollage: (base64Data: string, firstPath: string) => Promise<string>;
   handleCreateAlbumItem: (name: string, type: 'album' | 'group') => Promise<void>;
   handleRenameAlbumItem: (newName: string) => Promise<void>;
@@ -194,36 +192,8 @@ export default function AppModals(props: AppModalsProps) {
       />
       <CullingModal
         isOpen={cullingModalState.isOpen}
-        onClose={() =>
-          setUI({
-            cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] },
-          })
-        }
-        progress={cullingModalState.progress}
-        suggestions={cullingModalState.suggestions}
-        error={cullingModalState.error}
+        onClose={() => setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } })}
         imagePaths={cullingModalState.pathsToCull}
-        onApply={(action, paths) => {
-          if (action === 'reject') {
-            props.handleSetFlag(ImageFlag.Reject, paths);
-          } else if (action === 'rate_zero') {
-            props.handleRate(1, paths);
-          } else if (action === 'delete') {
-            props.executeDelete(paths, { includeAssociated: false });
-          }
-          setUI({
-            cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] },
-          });
-        }}
-        onStyleKeepers={(keepers) =>
-          setUI({
-            cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] },
-            aiStyleModalState: { isOpen: true, targetPaths: keepers },
-          })
-        }
-        onError={(err) => {
-          setUI((state) => ({ cullingModalState: { ...state.cullingModalState, error: err, progress: null } }));
-        }}
       />
       <AIStyleModal
         isOpen={aiStyleModalState.isOpen}
@@ -259,6 +229,7 @@ export default function AppModals(props: AppModalsProps) {
       />
       <TimelapseModal />
       <ProjectSwitcher />
+      <OrganizeModals />
     </>
   );
 }

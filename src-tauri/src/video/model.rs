@@ -15,6 +15,10 @@ pub fn seconds(ticks: i64) -> f64 {
     ticks as f64 / TICKS_PER_SECOND as f64
 }
 
+pub fn ticks(seconds: f64) -> i64 {
+    (seconds * TICKS_PER_SECOND as f64).round() as i64
+}
+
 pub fn clamp_speed(speed: f64) -> f64 {
     speed.clamp(MIN_SPEED, MAX_SPEED)
 }
@@ -68,6 +72,8 @@ pub struct MediaRef {
     #[serde(default)]
     pub log: Option<CameraLog>,
     #[serde(default)]
+    pub lut: Option<String>,
+    #[serde(default)]
     pub timelapse: Option<crate::video::timelapse::TimelapseSource>,
 }
 
@@ -87,29 +93,77 @@ pub struct Stabilize {
     pub strength: f64,
 }
 
-#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct Equalizer {
     #[serde(default)]
-    pub low: f64,
+    pub low: Animated,
     #[serde(default)]
-    pub mid: f64,
+    pub low_mid: Animated,
     #[serde(default)]
-    pub high: f64,
+    pub mid: Animated,
+    #[serde(default)]
+    pub high_mid: Animated,
+    #[serde(default)]
+    pub high: Animated,
 }
 
-#[derive(Deserialize, Clone, Copy, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Sound {
     #[serde(default)]
     pub eq: Option<Equalizer>,
     #[serde(default)]
-    pub denoise: f64,
+    pub denoise: Animated,
     #[serde(default)]
-    pub low_cut: f64,
+    pub low_cut: Animated,
     #[serde(default)]
-    pub high_cut: f64,
+    pub high_cut: Animated,
     #[serde(default)]
-    pub compress: f64,
+    pub compress: Animated,
+    #[serde(default)]
+    pub channel: Option<usize>,
+    #[serde(default)]
+    pub mono: bool,
+    #[serde(default)]
+    pub separation: Option<Separation>,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum SeparationModel {
+    Voice,
+    Instruments,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Separation {
+    pub model: SeparationModel,
+    pub levels: Vec<Animated>,
+}
+
+impl Sound {
+    pub fn map(&self, map: impl Fn(&Animated) -> Animated) -> Self {
+        Self {
+            eq: self.eq.as_ref().map(|eq| Equalizer {
+                low: map(&eq.low),
+                low_mid: map(&eq.low_mid),
+                mid: map(&eq.mid),
+                high_mid: map(&eq.high_mid),
+                high: map(&eq.high),
+            }),
+            denoise: map(&self.denoise),
+            low_cut: map(&self.low_cut),
+            high_cut: map(&self.high_cut),
+            compress: map(&self.compress),
+            channel: self.channel,
+            mono: self.mono,
+            separation: self.separation.as_ref().map(|separation| Separation {
+                model: separation.model,
+                levels: separation.levels.iter().map(&map).collect(),
+            }),
+        }
+    }
 }
 
 impl Ease {
@@ -165,10 +219,33 @@ pub struct Keyframe {
     pub handle_out: Option<[f64; 2]>,
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AnimatedValue {
+    Constant(f64),
+    Keyed {
+        value: f64,
+        #[serde(default)]
+        keys: Vec<Keyframe>,
+    },
+}
+
+impl From<AnimatedValue> for Animated {
+    fn from(value: AnimatedValue) -> Self {
+        match value {
+            AnimatedValue::Constant(value) => Self {
+                value,
+                keys: Vec::new(),
+            },
+            AnimatedValue::Keyed { value, keys } => Self { value, keys },
+        }
+    }
+}
+
 #[derive(Deserialize, Clone, Debug, Default)]
+#[serde(from = "AnimatedValue")]
 pub struct Animated {
     pub value: f64,
-    #[serde(default)]
     pub keys: Vec<Keyframe>,
 }
 
@@ -204,6 +281,28 @@ impl Animated {
 
     pub fn is_animated(&self) -> bool {
         !self.keys.is_empty()
+    }
+
+    pub fn scaled(&self, factor: f64) -> Self {
+        Self {
+            value: self.value * factor,
+            keys: self
+                .keys
+                .iter()
+                .map(|key| Keyframe {
+                    value: key.value * factor,
+                    ..*key
+                })
+                .collect(),
+        }
+    }
+
+    pub fn reaches(&self, predicate: impl Fn(f64) -> bool) -> bool {
+        if self.is_animated() {
+            self.keys.iter().any(|key| predicate(key.value))
+        } else {
+            predicate(self.value)
+        }
     }
 }
 
@@ -268,17 +367,20 @@ impl Default for Transform {
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum TransitionKind {
+    #[serde(alias = "blur", alias = "iris")]
     Dissolve,
-    Wipe,
-    Push,
-    Slide,
-    Zoom,
-    Blur,
     DipToBlack,
-    DipToWhite,
-    Iris,
-    Whip,
+    #[serde(alias = "dipToWhite")]
+    Flash,
+    Wipe,
+    #[serde(alias = "slide", alias = "whip")]
+    Push,
+    #[serde(alias = "zoom")]
+    ZoomBlur,
     Spin,
+    Shake,
+    Glitch,
+    LumaFade,
 }
 
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -345,6 +447,8 @@ pub struct MotionBlur {
 #[derive(Deserialize, Clone, Copy, Debug)]
 pub struct Transition {
     pub kind: TransitionKind,
+    #[serde(default)]
+    pub duration: i64,
     #[serde(default)]
     pub direction: Option<Direction>,
 }
@@ -554,6 +658,8 @@ pub struct AudioItem {
     pub speed_ramp: Option<Vec<Keyframe>>,
     #[serde(default)]
     pub duck: Option<f64>,
+    #[serde(default)]
+    pub duck_fade: Option<f64>,
     #[serde(flatten)]
     pub sound: Sound,
 }
@@ -631,6 +737,23 @@ pub struct Caption {
     pub id: String,
     pub start: i64,
     pub duration: i64,
+    #[serde(default)]
+    pub words: Vec<i64>,
+}
+
+impl Caption {
+    pub fn word_at(&self, local: i64, count: u32) -> u32 {
+        let count = count.max(1);
+        if self.words.len() == count as usize {
+            return self
+                .words
+                .iter()
+                .rposition(|&start| start <= local)
+                .unwrap_or(0) as u32;
+        }
+        let progress = local.max(0) as f64 / self.duration.max(1) as f64;
+        ((progress * count as f64) as u32).min(count - 1)
+    }
 }
 
 fn caption_y() -> f64 {
@@ -726,6 +849,10 @@ pub struct VideoProject {
 impl VideoProject {
     pub fn fps(&self) -> f64 {
         self.settings.fps.value()
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        (self.settings.width.max(2), self.settings.height.max(2))
     }
 
     pub fn media_ref(&self, id: &str) -> Option<&MediaRef> {

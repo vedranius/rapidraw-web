@@ -24,6 +24,7 @@ export const FILENAME_VARIABLES: Array<string> = [
   '{original_filename}',
   '{original_filename_number}',
   '{sequence}',
+  '{sequence:4}',
   '{YYYY}',
   '{MM}',
   '{DD}',
@@ -33,9 +34,12 @@ export const FILENAME_VARIABLES: Array<string> = [
 ];
 
 const UNIQUE_FILENAME_VARIABLES: Array<string> = ['{original_filename}', '{original_filename_number}', '{sequence}'];
+const PADDED_SEQUENCE = /\{sequence:\d{1,2}\}/;
+
+export const DEFAULT_FILENAME_TEMPLATE = '{original_filename}_edited';
 
 export const isUniqueFilenameTemplate = (template: string): boolean =>
-  UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable));
+  UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable)) || PADDED_SEQUENCE.test(template);
 
 export type TiffBitDepth = 8 | 16;
 
@@ -68,6 +72,8 @@ export const DEFAULT_HDR_HEADROOM = 2;
 
 export const DEFAULT_EXPORT_DPI = 96;
 export const MAX_EXPORT_DPI = 65535;
+
+export const LAST_USED_PRESET_ID = '__last_used__';
 
 export enum ConflictAction {
   CreateUnique = 'createUnique',
@@ -138,7 +144,7 @@ export enum WatermarkSourceKind {
   Text = 'text',
 }
 
-export interface TextWatermark {
+interface TextWatermark {
   text: string;
   font: string | null;
   weight: number;

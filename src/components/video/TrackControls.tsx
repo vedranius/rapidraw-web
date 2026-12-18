@@ -9,7 +9,7 @@ import { MotionTrack, PinFit, TrackAttach } from '../../types/video';
 import { cancelJob, setPendingAttach, setTrackDirection, setTrackKind, useVideoMotion } from '../../store/videoMotion';
 import { AttachChoices, SURFACE_ATTACH, attachOf, chosenAttach, isPlanar } from '../../utils/video/maskTracking';
 import { TrackDirection, TrackKind } from '../../utils/video/tracking';
-import { IconToggle, KeyframeControls, ProgressBar } from './inspector/InspectorControls';
+import { IconToggle, KeyEase, KeyframeControls, ProgressBar } from './inspector/InspectorControls';
 import { RecordToggle } from './RecordingBadge';
 
 const TRACK_DIRECTIONS: Array<TrackDirection> = ['backward', 'both', 'forward'];
@@ -35,7 +35,8 @@ export function TrackKindControl({ disabled = false }: { disabled?: boolean }) {
   const { t } = useTranslation();
   const kind = useVideoMotion((state) => state.trackKind);
   return (
-    <SegmentedControl
+    <ChoiceRow
+      label={t('video.tracking.motion')}
       options={TRACK_KINDS.map((id) => ({
         id,
         label: t(`video.tracking.${id}`),
@@ -66,7 +67,7 @@ export function ChoiceRow<T extends string>({
       <Text variant={TextVariants.small} color={TextColors.secondary} className="block">
         {label}
       </Text>
-      <SegmentedControl options={options} value={value} disabled={disabled} onChange={onChange} />
+      <SegmentedControl options={options} value={value} disabled={disabled} tone="subtle" onChange={onChange} />
     </div>
   );
 }
@@ -162,7 +163,8 @@ export function Tracker({ jobs }: { jobs: Array<TrackJob> }) {
   );
   return (
     <div className="space-y-2">
-      <SegmentedControl
+      <ChoiceRow
+        label={t('video.tracking.direction')}
         options={TRACK_DIRECTIONS.map((id) => ({ id, label: t(`video.tracking.${id}`) }))}
         value={direction}
         disabled={running !== null}
@@ -246,6 +248,7 @@ export function KeyframesRow({
   onPrevious,
   onNext,
   onToggle,
+  ease,
 }: {
   label: string;
   animated: boolean;
@@ -253,6 +256,7 @@ export function KeyframesRow({
   onPrevious: (() => void) | null;
   onNext: (() => void) | null;
   onToggle(): void;
+  ease?: KeyEase;
 }) {
   return (
     <div className="flex items-center gap-1 pt-1">
@@ -266,6 +270,7 @@ export function KeyframesRow({
         onPrevious={onPrevious}
         onNext={onNext}
         onToggle={onToggle}
+        ease={ease}
         revealOnHover={false}
       />
     </div>

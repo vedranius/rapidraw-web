@@ -41,20 +41,25 @@ user's plan) and the model of each kind of work (`models`).
    - `mixed`: slower, per photo by measured noise: nothing for clean frames, BM3D for moderate, AI for heavy;
    - `ai`: very slow, AI on every frame that needs it.
    Clean frames never get AI denoise. Let the user choose; recommend `mixed` for ISO 3200+ concerts.
-4. **Plan the look** with `rapidraw_ai_plan` (or the `edit-planner` subagent) on 3 to 6 typical picks (darkest, brightest, highest ISO, a face). Keep it gentle:
+4. **Plan the look** with `rapidraw_ai_plan` (or the `edit-planner` subagent) on 3 to 6 typical picks (darkest, brightest, highest ISO, a face).
+   `rapidraw_ai_plan` already uses what the server learned from earlier concerts (`rapidraw_learned` shows it:
+   preferences, usual hand corrections, liked and disliked recipes). Keep it gentle:
    brightness is -5..5 and +1 is already strong; exposure in EV; values out of range are refused.
    Try patches with `rapidraw_preview` and `adjustments` before saving anything.
 5. **Process:** one `rapidraw_process` call with `paths`, `mode`, `adjustments` (the look), `perPhoto` (fixes for
    single photos), optional `autoTone` (concert-safe limits by ISO) and `autoLens`, `aiMasks` (e.g.
    `{type: "face", name: "Face lift", patch: {exposure: 0.3}}`; a mask with the same name is replaced), and
    `export: {folder, longEdge, quality}` with `allowRisky: true` once the user confirmed folder and size, and
-   `rescue: true` so photos the automatic fix could not save go to the rescue model.
+   `rescue: true` so photos the automatic fix could not save go to the rescue model. Pass `request` (what the
+   user asked for, in their words) so the server learns from the job.
    Exports of a subfolder per band: one call per band.
 6. **Follow and report:** `rapidraw_job {action: "wait"}` until done. The summary lists how each photo was
    denoised, the automatic fixes (white or black frames, crushed subjects, denoise tile grid, denoise without
    effect) and the `problems` left. Look only at the problem photos (`rapidraw_preview`), fix them with
    `rapidraw_apply_adjustments` and export those again with `rapidraw_export`.
-7. **Undo** a whole job with `rapidraw_job {jobId, action: "undo"}`; an interrupted job (server restart)
+7. **Ask for a verdict** and store it: `rapidraw_feedback {jobId, rating, note}` (`scope: "always"` for lasting
+   preferences). The next concert starts from it.
+8. **Undo** a whole job with `rapidraw_job {jobId, action: "undo"}`; an interrupted job (server restart)
    continues with `action: "resume"`.
 
 ## Rules

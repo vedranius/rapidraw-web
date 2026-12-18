@@ -152,7 +152,6 @@
       "aiUpscale": "RapidRes 2x",
       "aiUpscaleDetail": "Details",
       "blueYellow": "Blau/Gelb",
-      "capture": "Eingangsschärfe",
       "centre": "Zentriert",
       "chromaticAberration": "Chromatische Aberration",
       "clarity": "Klarheit",
@@ -160,6 +159,7 @@
       "color": "Farbe",
       "convertNegative": "Negativ umwandeln",
       "dehaze": "Dunst entfernen",
+      "enhance": "Verbessern",
       "luminance": "Luminanz",
       "negativeBlue": "Blau",
       "negativeContrast": "Papiergradation",
@@ -170,11 +170,14 @@
       "noiseReduction": "Rauschreduzierung",
       "presence": "Präsenz",
       "redCyan": "Rot/Cyan",
+      "shakeReduction": "Verwacklungsreduzierung",
+      "shakeReductionHint": "Entfernt Unschärfe durch Verwacklung mit KI.",
       "sharpening": "Schärfen",
       "sharpness": "Schärfe",
       "structure": "Struktur",
-      "superResolution": "RapidRes",
-      "threshold": "Schwellenwert"
+      "threshold": "Schwellenwert",
+      "capture": "Eingangsschärfe",
+      "superResolution": "RapidRes"
     },
     "effects": {
       "amount": "Stärke",
@@ -245,6 +248,7 @@
       "roundness": "Rundheit",
       "size": "Größe",
       "spatial": "Räumlich",
+      "needsFootage": "Einstellungsebenen haben keine Tiefe. Füge das stattdessen dem Video darunter hinzu.",
       "vignette": "Vignettierung",
       "motionBlurShutter": "Verschlusswinkel",
       "analyzingClip": "Clip wird analysiert",
@@ -275,9 +279,6 @@
     "albums": {
       "alreadyAtRoot": "Bereits im Stammverzeichnis",
       "alreadyHere": "Bereits hier",
-      "confirmDeleteAlbum": "Album löschen bestätigen",
-      "confirmDeleteGroupEmpty": "Albumgruppe löschen bestätigen",
-      "confirmDeleteGroupNested": "Gruppe & alle verschachtelten Alben löschen",
       "deleteAlbum": "Album löschen",
       "deleteGroup": "Gruppe löschen",
       "moveHere": "Hierher verschieben",
@@ -286,7 +287,10 @@
       "newGroup": "Neue Gruppe",
       "renameAlbum": "Album umbenennen",
       "renameGroup": "Gruppe umbenennen",
-      "rootDir": "Stammverzeichnis"
+      "rootDir": "Stammverzeichnis",
+      "confirmDeleteAlbum": "Album löschen bestätigen",
+      "confirmDeleteGroupEmpty": "Albumgruppe löschen bestätigen",
+      "confirmDeleteGroupNested": "Gruppe & alle verschachtelten Alben löschen"
     },
     "autoAdjustModes": {
       "normal": "Normal",
@@ -296,6 +300,7 @@
     "colors": {
       "blue": "Blau",
       "green": "Grün",
+      "none": "Keine Markierung",
       "orange": "Orange",
       "pink": "Pink",
       "purple": "Lila",
@@ -332,19 +337,21 @@
       "ratingLabel_one": "{{count}} Stern",
       "ratingLabel_other": "{{count}} Sterne",
       "redo": "Wiederholen",
+      "reduceShake": "Verwacklung reduzieren",
       "removeBlackWhite": "Schwarzweiß entfernen",
       "removeDenoise": "Entrauschen entfernen",
       "removeLensCorrection": "Objektivkorrektur entfernen",
       "removeNegativeConversion": "Negativumwandlung entfernen",
+      "removeShakeReduction": "Verwacklungsreduzierung entfernen",
       "removeSuperResolution": "RapidRes entfernen",
       "resetAdjustments": "Einstellungen zurücksetzen",
       "resetToDefaults": "Auf Standard zurücksetzen",
       "resetToNeutral": "Auf neutral zurücksetzen",
       "stitchPanorama": "Panorama zusammenfügen",
       "superResolution": "RapidRes (2x)",
-      "tagging": "Tagging",
       "undo": "Rückgängig",
       "unflagged": "Nicht markiert",
+      "tagging": "Tagging",
       "autoLensCorrection": "Autom. Objektivkorrektur",
       "aiStyle": "AI Style (auto-edit)",
       "cullImage": "Autom. aussortieren"
@@ -358,11 +365,13 @@
       "importImages": "Bilder importieren",
       "moveHere_one": "Bild hierher verschieben",
       "moveHere_other": "{{count}} Bilder hierher verschieben",
+      "moveFolderHere": "Ordner hierher verschieben",
+      "copyFolderHere": "Ordner hierher kopieren",
       "newFolder": "Neuer Ordner",
       "paste": "Einfügen",
       "pin": "Ordner anheften",
       "refresh": "Ordner aktualisieren",
-      "removeRoot": "Stammordner entfernen",
+      "removeRoot": "Aus Bibliothek entfernen",
       "renameFolder": "Ordner umbenennen",
       "showExplorer": "Im Explorer anzeigen",
       "unpin": "Ordner lösen"
@@ -379,13 +388,6 @@
       "title": "Zusammenfügen",
       "burstDenoise": "Serien-Entrauschen",
       "longExposure": "Langzeitbelichtung"
-    },
-    "tagging": {
-      "addTagTooltip": "Tag hinzufügen",
-      "noTags": "Keine Tags hinzugefügt",
-      "placeholder": "Tag hinzufügen...",
-      "removeTooltip": "Tag \"{{tag}}\" entfernen",
-      "shortcutsHeading": "TASTENKÜRZEL"
     },
     "thumbnail": {
       "addToAlbum": "Zu Album hinzufügen",
@@ -408,6 +410,7 @@
       "denoise_one": "Entrauschen",
       "denoise_other": "Entrauschen",
       "duplicateImage": "Bild duplizieren",
+      "duplicateProject": "Projekt duplizieren",
       "enable": "Aktivieren",
       "exportImage_one": "Bild exportieren",
       "exportImage_other": "{{count}} Bilder exportieren",
@@ -424,6 +427,8 @@
       "renameImage_other": "{{count}} Bilder umbenennen",
       "resetAdjustments_one": "Einstellungen zurücksetzen",
       "resetAdjustments_other": "Einstellungen bei {{count}} Bildern zurücksetzen",
+      "shakeReduction_one": "Verwacklungsreduzierung",
+      "shakeReduction_other": "Verwacklungsreduzierung",
       "showExplorer": "Im Explorer anzeigen",
       "superResolution_one": "RapidRes (2x)",
       "superResolution_other": "RapidRes (2x)",
@@ -445,12 +450,12 @@
       "editInWaiting": "Warte auf {{app}}. Speichere die Datei dort, um sie zurückzuholen, oder schließe diese Meldung, um das Warten zu beenden.",
       "failedAddToAlbum": "Fehler beim Hinzufügen zum Album: {{err}}",
       "failedApplyAuto": "Fehler bei der autom. Anpassung: {{err}}",
-      "failedChangeIcon": "Fehler beim Ändern des Symbols: {{err}}",
       "failedCopy": "Dateien kopieren fehlgeschlagen: {{err}}",
       "failedCreateVirtualCopy": "Virtuelle Kopie fehlgeschlagen: {{err}}",
-      "failedDelete": "Löschen fehlgeschlagen: {{err}}",
       "failedDeleteFolder": "Ordner löschen fehlgeschlagen: {{err}}",
       "failedDuplicate": "Datei duplizieren fehlgeschlagen: {{err}}",
+      "failedChangeIcon": "Fehler beim Ändern des Symbols: {{err}}",
+      "failedDelete": "Löschen fehlgeschlagen: {{err}}",
       "failedMove": "Dateien verschieben fehlgeschlagen: {{err}}",
       "failedMoveError": "Verschieben fehlgeschlagen: {{err}}",
       "failedMoveInvalid": "Verschieben fehlgeschlagen: Zielgruppe nicht gefunden oder ungültig.",
@@ -507,6 +512,13 @@
       "rename_other": "{{count}} Projekte umbenennen",
       "delete_one": "Projekt löschen",
       "delete_other": "{{count}} Projekte löschen"
+    },
+    "tagging": {
+      "addTagTooltip": "Tag hinzufügen",
+      "noTags": "Keine Tags hinzugefügt",
+      "placeholder": "Tag hinzufügen...",
+      "removeTooltip": "Tag \"{{tag}}\" entfernen",
+      "shortcutsHeading": "TASTENKÜRZEL"
     }
   },
   "editor": {
@@ -639,6 +651,7 @@
         "retouch_one": "Retusche {{count}}",
         "retouch_other": "Retusche {{count}}"
       },
+      "reducingShake": "Verwacklungsreduzierung läuft...",
       "resetInpaintingTooltip": "Reparieren zurücksetzen",
       "settings": {
         "aiModelDownloading": "KI-Modell wird heruntergeladen: ",
@@ -808,6 +821,16 @@
       },
       "verticalLine": "Vertikale Hilfslinie {{index}}"
     },
+    "history": {
+      "clear": "Verlauf löschen",
+      "clearFailed": "Der Verlauf konnte nicht gelöscht werden: {{err}}",
+      "clearMessage": "Alle Verlaufsschritte dieses Fotos werden gelöscht. Die aktuellen Bearbeitungen und Schnappschüsse bleiben erhalten.",
+      "clearProjectMessage": "Alle Verlaufsschritte dieses Projekts werden gelöscht. Das Projekt selbst bleibt unverändert.",
+      "empty": "Noch kein Verlauf",
+      "imported": "Importierte Bearbeitungen",
+      "initial": "Ausgangszustand",
+      "snapshotFromStep": "Schnappschuss aus diesem Schritt erstellen"
+    },
     "layout": {
       "split": "Teilen"
     },
@@ -919,10 +942,6 @@
       }
     },
     "metadata": {
-      "author": {
-        "creatorDetails": "Details zum Ersteller",
-        "title": "Autor & Copyright"
-      },
       "camera": {
         "aperture": "Blende",
         "focalLength": "Brennweite",
@@ -932,18 +951,10 @@
         "shutterSpeed": "Verschlusszeit",
         "title": "Kamera-Details"
       },
-      "clickToEdit": "Zum Bearbeiten klicken",
       "copied": "Kopiert",
       "copy": "Kopieren",
-      "emptyClickToAdd": "Leer (Klicken zum Hinzufügen)",
       "extendedExif": {
         "title": "Erweiterte EXIF"
-      },
-      "fields": {
-        "author": "Autor",
-        "comments": "Kommentare",
-        "copyright": "Copyright",
-        "title": "Titel"
       },
       "fileInfo": {
         "dimensions": "{{width}} × {{height}} px • {{megapixels}} MP",
@@ -960,16 +971,28 @@
         "title": "GPS-Standort"
       },
       "organization": {
-        "addTagPlaceholder": "Tag hinzufügen...",
         "colorLabel": "Farbmarkierung",
         "none": "Keine",
-        "noTags": "Keine Tags",
         "rating": "Bewertung",
-        "ratingLabels": "Bewertung & Markierungen",
-        "tags": "Tags",
-        "title": "Organisation"
+        "ratingLabels": "Bewertung, Markierungen & Stichwörter",
+        "title": "Organisation",
+        "addTagPlaceholder": "Tag hinzufügen...",
+        "noTags": "Keine Tags",
+        "tags": "Tags"
       },
-      "title": "Metadaten"
+      "title": "Metadaten",
+      "author": {
+        "creatorDetails": "Details zum Ersteller",
+        "title": "Autor & Copyright"
+      },
+      "clickToEdit": "Zum Bearbeiten klicken",
+      "emptyClickToAdd": "Leer (Klicken zum Hinzufügen)",
+      "fields": {
+        "author": "Autor",
+        "comments": "Kommentare",
+        "copyright": "Copyright",
+        "title": "Titel"
+      }
     },
     "presets": {
       "amount": "Stärke",
@@ -1027,6 +1050,21 @@
         "style": "Stil",
         "tool": "Werkzeug"
       }
+    },
+    "snapshots": {
+      "apply": "Anwenden",
+      "create": "Neuer Schnappschuss",
+      "defaultName": "Schnappschuss {{number}}",
+      "delete": "Löschen",
+      "deleteTitle": "{{name}} löschen?",
+      "deleteMessage": "Dieser Schnappschuss wird aus dem Foto entfernt.",
+      "empty": "Noch keine Schnappschüsse",
+      "failed": "Schnappschuss-Aktion fehlgeschlagen: {{err}}",
+      "historyLabel": "Schnappschuss: {{name}}",
+      "rename": "Umbenennen",
+      "title": "Schnappschüsse",
+      "update": "Mit aktuellen Einstellungen aktualisieren",
+      "virtualCopy": "Virtuelle Kopie erstellen"
     },
     "speedEdit": {
       "copied": "<0>{{label}}</0> <1>{{value}}</1> kopiert",
@@ -1171,10 +1209,11 @@
       "advanced": "Erweitert",
       "destination": "Zielort",
       "fileNaming": "Dateibenennung",
-      "fileSettings": "Dateieinstellungen",
+      "format": "Format",
       "imageSizing": "Bildgröße",
       "metadata": "Metadaten",
-      "watermark": "Wasserzeichen"
+      "watermark": "Wasserzeichen",
+      "fileSettings": "Dateieinstellungen"
     },
     "status": {
       "allSkipped": "Alle Bilder übersprungen",
@@ -1307,6 +1346,7 @@
         "faceMask": "Gesichtsmaske wird erstellt",
         "foregroundMask": "Vordergrundmaske wird erstellt",
         "normalMap": "Oberflächen werden analysiert",
+        "shakeReduction": "Verwacklung wird reduziert",
         "skyMask": "Himmelsmaske wird erstellt",
         "subjectMask": "Motivmaske wird erstellt",
         "textMask": "Textmaske wird erstellt",
@@ -1348,27 +1388,32 @@
       }
     },
     "culling": {
-      "addTagPlaceholder": "Tag hinzufügen...",
       "altCullingPreviewHighRes": "Culling-Vorschau in hoher Auflösung",
       "altThumbnailLoading": "Miniaturansicht wird geladen",
-      "aperture": "Blende",
       "cameraSettings": "Kameraeinstellungen",
       "colorLabel": "Farbmarkierung",
       "dimensions": "Abmessungen",
-      "focalLength": "Brennweite",
-      "iso": "ISO",
+      "fewerSideBySide": "Weniger Bilder nebeneinander",
       "metadata": "Metadaten",
+      "moreSideBySide": "Mehr Bilder nebeneinander",
       "noMetadataAvailable": "Keine Metadaten verfügbar",
       "none": "Keine",
-      "noTagsAdded": "Keine Tags hinzugefügt",
       "rateAndLabel": "Bewerten & Markieren",
       "rating": "Bewertung",
+      "removeFromComparison": "Aus dem Vergleich entfernen und abwählen",
       "selectImagesToCompare": "Wählen Sie Bilder zum Vergleichen aus",
-      "shutterSpeed": "Verschlusszeit",
+      "shownOfSelected": "{{shown}} von {{total}} ausgewählten angezeigt",
       "syncZoomAndPan": "Zoom und Schwenken synchronisieren",
-      "tags": "Tags",
       "toggleFit": "1:1 / Einpassen umschalten",
+      "undoRemove": "Entfernen rückgängig machen",
       "vc": "VK",
+      "addTagPlaceholder": "Tag hinzufügen...",
+      "aperture": "Blende",
+      "focalLength": "Brennweite",
+      "iso": "ISO",
+      "noTagsAdded": "Keine Tags hinzugefügt",
+      "shutterSpeed": "Verschlusszeit",
+      "tags": "Tags",
       "clickThumbnailsHint": "Klicken Sie auf Miniaturansichten in der rechten Seitenleiste, um sie zur Vergleichsansicht hinzuzufügen.",
       "doubleClickToEditHint": "Doppelklicken Sie auf eine Miniaturansicht, um sie im Editor zu öffnen.",
       "editImage": "Bild bearbeiten"
@@ -1380,44 +1425,46 @@
       "undo": "Rückgängig"
     },
     "filters": {
+      "clearAll": "Alle entfernen",
+      "flag": {
+        "picked": "Ausgewählt",
+        "rejected": "Abgelehnt",
+        "all": "Alle Bilder",
+        "excludeRejected": "Abgelehnte ausblenden"
+      },
+      "or": "oder",
+      "rating": {
+        "all": "Alle anzeigen",
+        "andDownSuffix": "& niedriger",
+        "andUpSuffix": "& höher",
+        "onlySuffix": "nur",
+        "unrated": "Nur unbewertete",
+        "fiveOnly": "Nur 5",
+        "fourAndUp": "4 & höher",
+        "oneAndUp": "1 & höher",
+        "threeAndUp": "3 & höher",
+        "twoAndUp": "2 & höher"
+      },
+      "raw": {
+        "rawOnly": "Nur RAW",
+        "all": "Alle Typen",
+        "nonRawOnly": "Nur Nicht-RAW"
+      },
+      "shown": "{{shown}} von {{total}}",
       "edited": {
         "all": "Alle Bilder",
         "editedOnly": "Nur bearbeitete",
         "uneditedOnly": "Nur unbearbeitete"
       },
-      "flag": {
-        "all": "Alle Bilder",
-        "excludeRejected": "Abgelehnte ausblenden",
-        "picked": "Ausgewählt",
-        "rejected": "Abgelehnt"
-      },
-      "noMatch": "Keine Bilder gefunden, die Ihrem Filter entsprechen.",
-      "rating": {
-        "all": "Alle anzeigen",
-        "andDownSuffix": "& niedriger",
-        "andUpSuffix": "& höher",
-        "fiveOnly": "Nur 5",
-        "fourAndUp": "4 & höher",
-        "oneAndUp": "1 & höher",
-        "onlySuffix": "nur",
-        "threeAndUp": "3 & höher",
-        "twoAndUp": "2 & höher",
-        "unrated": "Nur unbewertete"
-      },
-      "raw": {
-        "all": "Alle Typen",
-        "nonRawOnly": "Nur Nicht-RAW",
-        "rawOnly": "Nur RAW"
-      }
+      "noMatch": "Keine Bilder gefunden, die Ihrem Filter entsprechen."
     },
     "folders": {
       "addFolder": "Ordner hinzufügen",
       "collapseSection": "{{section}} minimieren",
       "expandSection": "{{section}} erweitern",
       "loading": "Ordner werden geladen...",
-      "noFoldersFound": "Keine Ordner gefunden.",
-      "openFolderInstruction": "Einen Ordner öffnen, um die Struktur zu sehen.",
-      "searchPlaceholder": "Ordner durchsuchen...",
+      "noFoldersFound": "Nichts gefunden",
+      "searchPlaceholder": "Suchen…",
       "sections": {
         "albums": "Alben",
         "folders": "Ordner",
@@ -1441,6 +1488,8 @@
         "sortFolders": "Ordner sortieren"
       },
       "noAlbums": "Keine Alben",
+      "none": "Keine Bibliotheksordner",
+      "openFolderInstruction": "Einen Ordner öffnen, um die Struktur zu sehen.",
       "albumsEmpty": "Rechtsklick, um ein Album zu erstellen."
     },
     "grid": {
@@ -1455,21 +1504,27 @@
         "shutter": "Verschluss"
       },
       "emptyFolder": "Keine Bilder in diesem Ordner.",
-      "emptyAlbum": "Keine Bilder in diesem Album."
+      "emptyAlbum": "Keine Bilder in diesem Album.",
+      "emptyViews": {
+        "all": "Noch keine Fotos in der Bibliothek.",
+        "recentlyAdded": "Keine kürzlich hinzugefügten Fotos.",
+        "recentlyEdited": "Keine kürzlich bearbeiteten Fotos.",
+        "other": "Keine Fotos vorhanden."
+      }
     },
     "header": {
       "cancel": "Abbrechen",
       "deselectAll": "Alle abwählen",
       "search": {
         "addFilterOrSearch": "Filter oder Suche hinzufügen...",
+        "searchOrQuery": "Suchen oder Abfrage hinzufügen",
+        "tooltipAdvancedQueries": "Erweiterte Abfragen: iso:>800, f:<=2.8, s:1/200, mm:50, camera:sony, rating>=3, label:red, flag:pick, kw:Places/Zurich, taken:2026-11, edited:7d, type:raw, dup:yes. Mit OR kombinieren, mit - ausschließen",
+        "tooltipClearSearch": "Suche löschen",
+        "tooltipSearchFilter": "Suchen oder Filtern",
         "indexingImages": "Bilder werden indiziert...",
         "indexingProgress": "Wird indiziert... ({{current}}/{{total}})",
         "matchAll": "ALLE Tags übereinstimmend",
-        "matchAny": "EINE der Tags übereinstimmend",
-        "searchOrQuery": "Suchen oder Abfrage hinzufügen",
-        "tooltipAdvancedQueries": "Erweiterte Abfragen: iso:>800, f:<=2.8, s:1/200, mm:50, camera:sony",
-        "tooltipClearSearch": "Suche löschen",
-        "tooltipSearchFilter": "Suchen oder Filtern"
+        "matchAny": "EINE der Tags übereinstimmend"
       },
       "selectAll": "Alle auswählen",
       "selectItems": "Bilder auswählen",
@@ -1479,8 +1534,6 @@
         "displayMode": "Anzeigemodus",
         "exifDisabledTooltip": "EXIF-Lesen in den Einstellungen aktivieren, um diese Option zu nutzen.",
         "filterByColorLabel": "Nach Farbmarkierung filtern",
-        "filterByEdited": "Nach Bearbeitungsstatus filtern",
-        "filterByFileType": "Nach Dateityp filtern",
         "filterByFlag": "Nach Markierung filtern",
         "filterByRating": "Nach Bewertung filtern",
         "groupEditedFiles": "Bearbeitete Dateien in Gruppen einbeziehen",
@@ -1505,7 +1558,9 @@
         "sortDescending": "Absteigend sortieren",
         "thumbnailFit": "Miniaturansicht Einpassen",
         "thumbnailSize": "Miniaturbildgröße",
-        "title": "Ansichtsoptionen"
+        "title": "Ansichtsoptionen",
+        "filterByFileType": "Nach Dateityp filtern",
+        "filterByEdited": "Nach Bearbeitungsstatus filtern"
       }
     },
     "items": {
@@ -1517,11 +1572,11 @@
       "imagesCount_other": "{{count}} Bilder",
       "immichPlaceholder": "In Immich gespeichert — nicht heruntergeladen",
       "rejected": "Abgelehnt",
+      "tooltipVirtualCopy": "Virtuelle Kopie",
       "tooltipAperture": "Blende",
       "tooltipFocalLength": "Brennweite",
       "tooltipIso": "ISO",
-      "tooltipShutterSpeed": "Verschlusszeit",
-      "tooltipVirtualCopy": "Virtuelle Kopie"
+      "tooltipShutterSpeed": "Verschlusszeit"
     },
     "jobs": {
       "active": "Läuft",
@@ -1534,13 +1589,16 @@
       "images_one": "{{count}} Bild",
       "images_other": "{{count}} Bilder",
       "kinds": {
-        "aiTagging": "KI-Verschlagwortung",
         "copy": "Dateien kopieren",
         "export": "Export",
         "import": "Import",
+        "libraryScan": "Bibliotheksscan",
         "modelDownload": "KI-Modell-Download",
         "move": "Dateien verschieben",
-        "immichDownload": "Immich-Download"
+        "immichDownload": "Immich-Download",
+        "keywordSuggestions": "Stichwortvorschläge",
+        "keywordRewrite": "Stichwort-Aktualisierung",
+        "aiTagging": "KI-Verschlagwortung"
       },
       "openInLibrary": "In der Bibliothek öffnen",
       "recent": "Zuletzt",
@@ -1551,7 +1609,16 @@
       "rate": "{{size}}/s",
       "remaining": "noch {{time}}",
       "cancelDownload": "Download abbrechen",
+      "scanStages": {
+        "folders": "Fotos suchen",
+        "photos": "Fotos auslesen"
+      },
       "emptyHint": "Exporte, Importe, Dateiübertragungen und KI-Aufgaben erscheinen hier."
+    },
+    "opened": {
+      "title": "Geöffnete Dateien",
+      "skipped_one": "{{count}} Datei konnte nicht geöffnet werden",
+      "skipped_other": "{{count}} Dateien konnten nicht geöffnet werden"
     },
     "reject": {
       "deleteConfirm": "Abgelehnte löschen",
@@ -1561,6 +1628,16 @@
       "noneToDelete": "Es gibt keine abgelehnten Bilder zum Löschen.",
       "virtualCopiesWarning_one": "{{count}} nicht abgelehnte virtuelle Kopie wird ebenfalls gelöscht, weil ihr Original abgelehnt ist.",
       "virtualCopiesWarning_other": "{{count}} nicht abgelehnte virtuelle Kopien werden ebenfalls gelöscht, weil ihre Originale abgelehnt sind."
+    },
+    "delete": {
+      "message_one": "Möchten Sie dieses Bild wirklich löschen? Es wird in den Papierkorb verschoben. Rechtsklick für weitere Optionen (z. B. zugehörige Dateien löschen).",
+      "message_other": "Möchten Sie diese {{count}} Bilder wirklich löschen? Sie werden in den Papierkorb verschoben. Rechtsklick für weitere Optionen (z. B. zugehörige Dateien löschen).",
+      "messageVirtualCopies": "Möchten Sie dieses Bild und alle virtuellen Kopien wirklich löschen? Sie werden in den Papierkorb verschoben.",
+      "trashFailedTitle": "Verschieben in den Papierkorb nicht möglich",
+      "trashFailedMessage_one": "{{count}} Bild kann nicht in den Papierkorb verschoben werden, zum Beispiel weil es auf einem Netzlaufwerk liegt. Endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      "trashFailedMessage_other": "{{count}} Bilder können nicht in den Papierkorb verschoben werden, zum Beispiel weil sie auf einem Netzlaufwerk liegen. Endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      "trashFailedFolderMessage": "Dieser Ordner kann nicht in den Papierkorb verschoben werden, zum Beispiel weil er auf einem Netzlaufwerk liegt. Endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      "deletePermanently": "Endgültig löschen"
     },
     "search": {
       "noResults": "Keine Ergebnisse gefunden",
@@ -1601,9 +1678,9 @@
     "status": {
       "downloading": "Wird heruntergeladen {{status}}...",
       "importing": "Bilder werden importiert... ({{current}}/{{total}})",
-      "indexing": "Bilder werden indiziert... ({{current}}/{{total}})",
       "moment": "Das kann einen Moment dauern.",
-      "processing": "Bilder werden verarbeitet..."
+      "processing": "Bilder werden verarbeitet...",
+      "indexing": "Bilder werden indiziert... ({{current}}/{{total}})"
     },
     "thumbnailFit": {
       "fillSquare": "Quadrat füllen",
@@ -1623,6 +1700,365 @@
       "culling": "Aussortieransicht",
       "grid": "Rasteransicht",
       "list": "Listenansicht"
+    },
+    "keywording": {
+      "title": "Stichwörter",
+      "none": "Keine Stichwörter",
+      "placeholder": "Stichwort hinzufügen...",
+      "add": "Stichwort hinzufügen",
+      "remove": "{{keyword}} entfernen",
+      "partialTooltip": "{{keyword}} · bei {{fits}} von {{total}} Fotos",
+      "implied": "{{keyword}} · durch ein untergeordnetes Stichwort enthalten",
+      "painter": "Stichwort-Pinsel",
+      "painterArmed": "Stichwort-Pinsel · {{keyword}}",
+      "useAsPainter": "Als Pinsel verwenden",
+      "addToSet": "Zu Stichwortsatz hinzufügen",
+      "removeKeyword": "Entfernen",
+      "suggestionCount": "{{keyword}} · {{fits}} von {{total}}",
+      "dismiss": "Vorschlag ausblenden",
+      "suggest": "Stichwörter vorschlagen",
+      "noSuggestions": "Keine Vorschläge",
+      "suggestFailed": "Stichwortvorschläge fehlgeschlagen: {{error}}",
+      "keywordSets": "Stichwortsätze",
+      "setName": "Satz {{number}}",
+      "editSets": "Stichwortsätze bearbeiten…",
+      "setShortcut": "Stichwort {{number}} des aktiven Satzes",
+      "undo": {
+        "added_one": "{{name}} zu {{count}} Foto hinzugefügt",
+        "added_other": "{{name}} zu {{count}} Fotos hinzugefügt",
+        "removed_one": "{{name}} von {{count}} Foto entfernt",
+        "removed_other": "{{name}} von {{count}} Fotos entfernt",
+        "remove_one": "{{name}} von {{count}} Foto entfernen",
+        "remove_other": "{{name}} von {{count}} Fotos entfernen",
+        "painted_one": "Stichwort-Pinsel · {{name}}: {{count}} Foto",
+        "painted_other": "Stichwort-Pinsel · {{name}}: {{count}} Fotos"
+      },
+      "sets": {
+        "title": "Stichwortsätze",
+        "name": "Name des Satzes",
+        "newSet": "Neuer Satz",
+        "deleteSet": "Satz löschen",
+        "slot": "Stichwort {{number}}",
+        "clear": "Leeren",
+        "save": "Speichern",
+        "cancel": "Abbrechen"
+      }
+    },
+    "smartAlbum": {
+      "save": "Als intelligentes Album speichern",
+      "newTitle": "Neues intelligentes Album",
+      "editTitle": "Intelligentes Album bearbeiten",
+      "namePlaceholder": "Name des intelligenten Albums",
+      "rules": "Regeln",
+      "query": "Abfrage",
+      "queryOnly": "Diese Abfrage hat keine Regelansicht",
+      "addRule": "Regel hinzufügen",
+      "addGroup": "Gruppe hinzufügen",
+      "removeRule": "Regel entfernen",
+      "removeGroup": "Gruppe entfernen",
+      "clearValue": "Leeren",
+      "and": "und",
+      "create": "Erstellen",
+      "saveChanges": "Speichern",
+      "cancel": "Abbrechen",
+      "matches_one": "{{count}} Foto passt",
+      "matches_other": "{{count}} Fotos passen",
+      "goToFolder": "Zum Ordner",
+      "match": {
+        "all": "Alle erfüllt",
+        "any": "Eine erfüllt",
+        "none": "Keine erfüllt"
+      },
+      "fields": {
+        "rating": "Bewertung",
+        "flag": "Markierung",
+        "label": "Farbmarkierung",
+        "kw": "Stichwort",
+        "taken": "Aufnahmedatum",
+        "edited": "Bearbeitet",
+        "added": "Zur Bibliothek hinzugefügt",
+        "camera": "Kamera",
+        "lens": "Objektiv",
+        "iso": "ISO",
+        "aperture": "Blende",
+        "shutter": "Verschlusszeit",
+        "focal": "Brennweite",
+        "type": "Art",
+        "ext": "Dateiendung",
+        "name": "Dateiname",
+        "folder": "Ordner",
+        "title": "Titel",
+        "caption": "Bildunterschrift",
+        "text": "Beliebiger Text",
+        "dur": "Dauer",
+        "fps": "Bildrate",
+        "city": "Stadt",
+        "country": "Land",
+        "dup": "Hat Duplikate"
+      },
+      "ops": {
+        "is": "ist",
+        "isNot": "ist nicht",
+        "atLeast": "ist mindestens",
+        "atMost": "ist höchstens",
+        "above": "ist größer als",
+        "below": "ist kleiner als",
+        "between": "liegt zwischen",
+        "before": "ist vor",
+        "after": "ist nach",
+        "inLast": "liegt in den letzten",
+        "contains": "enthält",
+        "notContains": "enthält nicht",
+        "isEmpty": "hat keine",
+        "isNotEmpty": "hat welche",
+        "never": "nie",
+        "ever": "irgendwann"
+      },
+      "values": {
+        "pick": "Ausgewählt",
+        "reject": "Abgelehnt",
+        "none": "Keine",
+        "raw": "RAW",
+        "jpeg": "JPEG",
+        "photo": "Foto",
+        "video": "Video",
+        "project": "Projekt",
+        "yes": "Ja",
+        "no": "Nein"
+      },
+      "units": {
+        "d": "Tage",
+        "w": "Wochen",
+        "m": "Monate",
+        "y": "Jahre"
+      },
+      "quick": {
+        "unedited": "Unbearbeitet",
+        "noKeywords": "Ohne Stichwörter"
+      }
+    },
+    "importCatalog": {
+      "title": {
+        "lightroom": "Aus Lightroom importieren",
+        "darktable": "Aus darktable importieren",
+        "digikam": "Aus digiKam importieren",
+        "captureone": "Aus Capture One importieren"
+      },
+      "menu": {
+        "anotherApp": "Aus anderer App importieren…"
+      },
+      "fileTypes": {
+        "lightroom": "Lightroom-Katalog",
+        "darktable": "darktable-Bibliothek",
+        "digikam": "digiKam-Datenbank",
+        "captureone": "Capture One-Sitzung oder -Katalog"
+      },
+      "reading": {
+        "catalog": "Katalog wird gelesen…",
+        "library": "Bibliothek wird gelesen…",
+        "database": "Datenbank wird gelesen…",
+        "session": "Sitzung wird gelesen…"
+      },
+      "failed": {
+        "catalog": "Der Katalog konnte nicht gelesen werden: {{error}}",
+        "library": "Die Bibliothek konnte nicht gelesen werden: {{error}}",
+        "database": "Die Datenbank konnte nicht gelesen werden: {{error}}",
+        "session": "Die Sitzung konnte nicht gelesen werden: {{error}}"
+      },
+      "empty": {
+        "catalog": "Keine Fotos in diesem Katalog",
+        "library": "Keine Fotos in dieser Bibliothek",
+        "database": "Keine Fotos in dieser Datenbank",
+        "session": "Keine Fotos in dieser Sitzung"
+      },
+      "counts": {
+        "roots": "Bibliotheksordner",
+        "foldersNotFound": "Bibliotheksordner nicht gefunden",
+        "images": "Fotos",
+        "notFound": "Fotos nicht auf dem Datenträger gefunden",
+        "virtualCopies": "Virtuelle Kopien",
+        "rated": "Bewertet",
+        "picks": "Ausgewählt",
+        "rejects": "Abgelehnt",
+        "labeled": "Farbmarkierungen",
+        "withText": "Titel oder Bildunterschriften",
+        "withKeywords": "Mit Stichwörtern",
+        "withGps": "Mit GPS",
+        "withDevelop": "Mit Bearbeitungen",
+        "keywords": "Stichwörter",
+        "albums": "Alben",
+        "groups": "Gruppen",
+        "smartAlbums": "Intelligente Alben",
+        "smartAsAlbums": "Intelligente Alben als normale Alben"
+      },
+      "startFromEdits": "Von Lightroom-Bearbeitungen ausgehen",
+      "startFromEditsTooltip": "Fotos, die in RapidRAW noch nicht bearbeitet wurden, starten mit ihren Lightroom-Bearbeitungen, inklusive Freistellen und Ausrichten. Masken, Bereichsreparatur, Objektivkorrekturen und Kameraprofile werden nicht übernommen.",
+      "warnings_one": "{{count}} Warnung",
+      "warnings_other": "{{count}} Warnungen",
+      "import": "Importieren",
+      "cancel": "Abbrechen",
+      "heading": "Aus anderer App importieren",
+      "choose": {
+        "lightroom": "Katalog auswählen…",
+        "darktable": "Bibliothek auswählen…",
+        "digikam": "Datenbank auswählen…",
+        "captureone": "Katalog oder Sitzung auswählen…"
+      },
+      "done": "Import abgeschlossen.",
+      "doneDetail": "Fotos: {{photos}} · Alben: {{albums}} · Neue Stichwörter: {{keywords}}",
+      "showPhotos": "Fotos anzeigen",
+      "synced_one": "{{count}} Änderung aus {{name}} übernommen",
+      "synced_other": "{{count}} Änderungen aus {{name}} übernommen",
+      "keepSynced": "Mit Lightroom synchron halten",
+      "keepSyncedTooltip": "RapidRAW übernimmt Änderungen an diesem Katalog, sobald Lightroom ihn geschlossen hat. Mit dem RapidRAW-Plug-in in Lightroom gehen Änderungen von hier auch zurück in den Katalog."
+    },
+    "navigator": {
+      "sections": {
+        "library": "Bibliothek",
+        "keywords": "Stichwörter",
+        "browseBy": "Durchsuchen nach"
+      },
+      "views": {
+        "all": "Alle Fotos",
+        "recentlyAdded": "Zuletzt hinzugefügt",
+        "quick": "Schnellalbum",
+        "recentlyEdited": "Zuletzt bearbeitet",
+        "offline": "Offline"
+      },
+      "facets": {
+        "dates": "Datum",
+        "cameras": "Kameras",
+        "lenses": "Objektive",
+        "places": "Orte",
+        "types": "Dateitypen"
+      },
+      "targetAlbum": "Zielalbum",
+      "folderState": {
+        "scanning": "Wird gescannt"
+      },
+      "synonyms": "Synonyme: {{list}}",
+      "menu": {
+        "addToLibrary": "Zur Bibliothek hinzufügen",
+        "rescan": "Erneut scannen",
+        "setTargetAlbum": "Als Zielalbum festlegen",
+        "addToTarget": "Zu {{name}} hinzufügen",
+        "showPhotos": "Fotos anzeigen",
+        "addToFilter": "Zum Filter hinzufügen",
+        "assignToSelection_one": "{{count}} ausgewähltem Foto zuweisen",
+        "assignToSelection_other": "{{count}} ausgewählten Fotos zuweisen",
+        "newKeyword": "Neues Stichwort",
+        "newKeywordHere": "Neues Stichwort hier…",
+        "renameKeyword": "Stichwort umbenennen…",
+        "editSynonyms": "Synonyme bearbeiten…",
+        "mergeInto": "Zusammenführen mit",
+        "mergeHere": "Hier zusammenführen",
+        "moveTo": "Verschieben nach",
+        "topLevel": "Oberste Ebene",
+        "exportRules": "Exportregeln",
+        "includeOnExport": "Beim Export einschließen",
+        "exportParents": "Übergeordnete Stichwörter exportieren",
+        "exportSynonyms": "Synonyme exportieren",
+        "private": "Privat",
+        "deleteKeyword": "Stichwort löschen",
+        "deleteItems_one": "{{count}} Element löschen",
+        "deleteItems_other": "{{count}} Elemente löschen",
+        "undoAction": "Rückgängig: {{action}}",
+        "redoAction": "Wiederholen: {{action}}"
+      },
+      "modals": {
+        "newKeyword": "Neues Stichwort",
+        "renameKeyword": "Stichwort umbenennen",
+        "editSynonyms": "Synonyme für {{name}}",
+        "keywordPlaceholder": "Name des Stichworts",
+        "synonymPlaceholder": "Synonym"
+      },
+      "undo": {
+        "undone": "Rückgängig gemacht: {{action}}",
+        "redone": "Wiederholt: {{action}}",
+        "redo": "Wiederholen",
+        "deleted": "{{name}} gelöscht",
+        "merged": "{{name}} mit {{target}} zusammengeführt",
+        "removedFolder": "{{name}} aus der Bibliothek entfernt",
+        "addedToAlbum_one": "{{count}} Foto zu {{name}} hinzugefügt",
+        "addedToAlbum_other": "{{count}} Fotos zu {{name}} hinzugefügt"
+      },
+      "actions": {
+        "addToAlbum_one": "{{count}} Foto zu {{name}} hinzufügen",
+        "addToAlbum_other": "{{count}} Fotos zu {{name}} hinzufügen",
+        "removeFromAlbum_one": "{{count}} Foto aus {{name}} entfernen",
+        "removeFromAlbum_other": "{{count}} Fotos aus {{name}} entfernen",
+        "assignKeyword_one": "{{name}} {{count}} Foto zuweisen",
+        "assignKeyword_other": "{{name}} {{count}} Fotos zuweisen",
+        "moveFiles_one": "{{count}} Datei nach {{name}} verschieben",
+        "moveFiles_other": "{{count}} Dateien nach {{name}} verschieben",
+        "copyFiles_one": "{{count}} Datei nach {{name}} kopieren",
+        "copyFiles_other": "{{count}} Dateien nach {{name}} kopieren",
+        "create": "{{name}} erstellen",
+        "rename": "{{name}} umbenennen",
+        "changeIcon": "Symbol von {{name}} ändern",
+        "move": "{{name}} verschieben",
+        "copy": "{{name}} kopieren",
+        "delete": "{{name}} löschen",
+        "edit": "{{name}} bearbeiten",
+        "addFolder": "{{name}} zur Bibliothek hinzufügen",
+        "removeFolder": "{{name}} aus der Bibliothek entfernen",
+        "merge": "{{name}} mit {{target}} zusammenführen",
+        "rating_one": "Bewertung von {{count}} Foto ändern",
+        "rating_other": "Bewertung von {{count}} Fotos ändern",
+        "flag_one": "Markierung von {{count}} Foto ändern",
+        "flag_other": "Markierung von {{count}} Fotos ändern",
+        "colorLabel_one": "Farbmarkierung von {{count}} Foto ändern",
+        "colorLabel_other": "Farbmarkierung von {{count}} Fotos ändern"
+      },
+      "cancelJob": "Abbrechen",
+      "failed": "Konnte nicht abgeschlossen werden: {{err}}",
+      "cantMoveFolder": "{{name}} kann nicht dorthin verschoben werden",
+      "photoOffline": "Dieses Foto ist offline."
+    },
+    "duplicates": {
+      "title": "Duplikate",
+      "menu": {
+        "find": "Duplikate suchen…",
+        "clear": "Ergebnisse verwerfen"
+      },
+      "none": "Keine Duplikate in {{name}}",
+      "found_one": "{{count}} Duplikatgruppe in {{name}}",
+      "found_other": "{{count}} Duplikatgruppen in {{name}}",
+      "show": "Anzeigen",
+      "groups_one": "{{count}} Gruppe",
+      "groups_other": "{{count}} Gruppen",
+      "photos_one": "{{count}} Foto",
+      "photos_other": "{{count}} Fotos",
+      "keep": "Behalten",
+      "reject": "Ablehnen",
+      "keepTooltip": "Dieses Foto als ausgewählt und die anderen der Gruppe als abgelehnt markieren",
+      "actions": {
+        "keep": "{{name}} behalten",
+        "reject": "{{name}} ablehnen"
+      },
+      "allResolved": "Keine Duplikate mehr in dieser Ansicht",
+      "selectionName_one": "{{count}} ausgewähltem Foto",
+      "selectionName_other": "{{count}} ausgewählten Fotos",
+      "search": {
+        "yes": "Mit Duplikaten",
+        "no": "Ohne Duplikate"
+      }
+    },
+    "review": {
+      "culling": "Aussortieren",
+      "reasons": {
+        "fingerprint": "Identische Dateien",
+        "capture": "Gleiche Aufnahme",
+        "similar": "Ähnliche Aufnahmen",
+        "blurry": "Unscharfe Bilder",
+        "closedEyes": "Geschlossene Augen"
+      },
+      "best": "Beste",
+      "score": "Punktzahl: {{score}}",
+      "sharpness": "Schärfe: {{sharpness}}",
+      "rejectSuggested_one": "{{count}} vorgeschlagenes Foto ablehnen",
+      "rejectSuggested_other": "{{count}} vorgeschlagene Fotos ablehnen",
+      "allReviewed": "In dieser Ansicht gibt es nichts mehr zu prüfen"
     }
   },
   "masks": {
@@ -1650,15 +2086,6 @@
       "text": "Text",
       "rectangle": "Rechteck",
       "pen": "Zeichenstift"
-    }
-  },
-  "menus": {
-    "tagging": {
-      "addTagTooltip": "Tag hinzufügen",
-      "noTags": "Keine Tags hinzugefügt",
-      "placeholder": "Tag hinzufügen...",
-      "removeTooltip": "Tag \"{{tag}}\" entfernen",
-      "shortcutsHeading": "TASTENKÜRZEL"
     }
   },
   "modals": {
@@ -1729,6 +2156,7 @@
         "pixelate": "Verpixeln",
         "presence": "Präsenz",
         "relight": "Neu beleuchten",
+        "shakeReduction": "Verwacklungsreduzierung",
         "sharpness": "Schärfe",
         "transformRotation": "Transformieren & Drehen",
         "vignette": "Vignettierung",
@@ -1757,6 +2185,44 @@
       "placeholder": "Gruppennamen eingeben..."
     },
     "culling": {
+      "blurLevels": {
+        "high": "Markiert auch leicht weiche Fotos",
+        "low": "Nur deutlich unscharfe Fotos",
+        "medium": "Unscharfe und falsch fokussierte Fotos"
+      },
+      "cancel": "Abbrechen",
+      "close": "Schließen",
+      "cullingFailed": "Aussortieren fehlgeschlagen",
+      "detectClosedEyes": "Geschlossene Augen markieren",
+      "detectClosedEyesDesc": "Findet Fotos, auf denen jemand geblinzelt hat. Nutzt das KI-Gesichtsmodell, daher dauert das Aussortieren länger.",
+      "downloadingModel": "KI-Gesichtsmodell wird heruntergeladen…",
+      "failedNote_one": "{{count}} Foto konnte nicht analysiert werden und wurde übersprungen.",
+      "failedNote_other": "{{count}} Fotos konnten nicht analysiert werden und wurden übersprungen.",
+      "filterBlurry": "Unscharfe Bilder filtern",
+      "filterBlurryDesc": "Findet Fotos, auf denen nichts scharf ist.",
+      "groupSimilar": "Ähnliche Bilder gruppieren",
+      "groupSimilarDesc": "Gruppiert Serienbilder und wiederholte Aufnahmen desselben Moments und wählt die beste aus.",
+      "noIssuesDesc": "Nichts aufzuräumen: keine Duplikate, unscharfen Fotos oder geschlossenen Augen gefunden.",
+      "progressCount": "{{current}} von {{total}}",
+      "protectedNote": "Ausgewählte Fotos und Fotos mit 2 oder mehr Sternen werden nie zum Entfernen vorgeschlagen.",
+      "sensitivity": {
+        "high": "Hoch",
+        "low": "Niedrig",
+        "medium": "Mittel"
+      },
+      "similarityLevels": {
+        "high": "Gruppiert auch Aufnahmen mit leicht verändertem Bildausschnitt",
+        "low": "Nur nahezu identische Aufnahmen",
+        "medium": "Aufnahmen desselben Moments"
+      },
+      "stage": {
+        "analyzing": "Fotos werden analysiert…",
+        "grouping": "Ähnliche Fotos werden gruppiert…",
+        "preparing": "Gesichtserkennung wird vorbereitet…"
+      },
+      "startCulling": "Aussortieren starten",
+      "starting": "Wird gestartet...",
+      "title": "Bilder aussortieren",
       "actionDelete": "In den Papierkorb verschieben",
       "actionRateZero": "Bewertung auf 1 Stern setzen",
       "actionReject": "Als abgelehnt markieren",
@@ -1766,27 +2232,18 @@
       "blurryImagesTab": "Unscharfe Bilder",
       "blurThreshold": "Unschärfe-Schwellenwert",
       "blurThresholdDesc": "Markiert Bilder mit einem Schärfewert unter dem Schwellenwert",
-      "cancel": "Abbrechen",
-      "close": "Schließen",
-      "cullingFailed": "Aussortieren fehlgeschlagen",
       "cullingSuggestions": "Vorschläge zum Aussortieren",
       "done": "Fertig",
       "duplicatesHeader": "Duplikate ({{count}})",
       "duplicatesHeader_one": "Duplikate ({{count}})",
       "duplicatesHeader_other": "Duplikate ({{count}})",
-      "filterBlurry": "Unscharfe Bilder filtern",
       "groupHeader": "Gruppe {{index}}",
-      "groupSimilar": "Ähnliche Bilder gruppieren",
-      "noIssuesDesc": "Alle Bilder scheinen einzigartig und scharf zu sein.",
       "noIssuesFound": "Keine Probleme gefunden!",
       "score": "Punktzahl: {{score}}",
       "sharpness": "Schärfe: {{sharpness}}",
       "similarGroupsTab": "Ähnliche Gruppen",
       "similarityThreshold": "Ähnlichkeits-Schwellenwert",
       "similarityThresholdDesc": "Ein niedriger Schwellenwert gruppiert nur exakte Duplikate, ein hoher auch nahezu identische Bilder",
-      "startCulling": "Aussortieren starten",
-      "starting": "Wird gestartet...",
-      "title": "Bilder aussortieren",
       "aiHint": "AI scores blend image quality with the content tags from background AI indexing.",
       "aiScore": "AI: {{score}}",
       "aiTags": "Tags",
@@ -2134,7 +2591,7 @@
       "notAssigned": "Nicht zugewiesen",
       "optimization": "Eingabegeräte-Optimierung",
       "optimizationDesc": "Optimiert Schwenken und Zoomen der Arbeitsfläche für Maus oder Touchpad.",
-      "pressKey": "Taste drücken... (Esc zum Löschen)",
+      "pressKey": "Taste drücken... (Esc zum Abbrechen)",
       "resetDefaults": "Alles auf Standard zurücksetzen",
       "speed": "Geschwindigkeit",
       "speedEdit": {
@@ -2161,34 +2618,35 @@
       },
       "title": "Maussteuerung",
       "zoom": "Zoom-Geschwindigkeitsfaktor",
-      "zoomClick": "Foto auf 100% zoomen",
-      "zoomClickDesc": "Bei Klick auf 100% zoomen",
+      "zoomClick": "Bei Klick auf 100% zoomen",
       "zoomClickInfo": "Ein Klick auf das Foto zoomt direkt auf 100%, um Schärfe und Rauschen zu prüfen. Wenn deaktiviert, zoomt ein Klick stufenweise hinein.",
-      "zoomDesc": "Wie schnell die Arbeitsfläche mit dem Mausrad oder per Fingergeste zoomt."
+      "zoomDesc": "Wie schnell die Arbeitsfläche mit dem Mausrad oder per Fingergeste zoomt.",
+      "zoomClickDesc": "Bei Klick auf 100% zoomen"
     },
     "data": {
-      "aiTags": "KI-Tags löschen",
-      "aiTagsDesc": "Entfernt KI-Tags von Fotos in deinen Stammordnern. Eigene Tags bleiben erhalten.",
-      "allTags": "Alle Tags löschen",
-      "allTagsDesc": "Entfernt alle Tags von Fotos in deinen Stammordnern. Farbmarkierungen bleiben erhalten.",
+      "aiTags": "KI-Stichwörter von allen Fotos entfernen",
+      "aiTagsDesc": "Entfernt KI-Stichwörter von Fotos in deinen Bibliotheksordnern. Eigene Stichwörter bleiben erhalten.",
+      "allTags": "Alle Stichwörter von allen Fotos entfernen…",
+      "allTagsDesc": "Entfernt alle Stichwörter von Fotos in deinen Bibliotheksordnern. Farbmarkierungen bleiben erhalten.",
       "clear": "Leeren",
       "delete": "Löschen",
       "deleteEdits": "Alle Bearbeitungen löschen",
-      "deleteEditsDesc": "Entfernt alle .rrdata-Begleitdateien in deinen Stammordnern. Kann nicht rückgängig gemacht werden.",
+      "deleteEditsDesc": "Entfernt alle .rrdata-Begleitdateien in deinen Bibliotheksordnern. Kann nicht rückgängig gemacht werden.",
       "libraryAndWorkspace": "Bibliothek & Arbeitsbereich",
       "limit": "Limit",
       "modals": {
         "aiDenoiseMessage": "Möchtest du den KI-Entrauschen-Cache wirklich leeren?\n\nBilder mit aktiviertem KI-Entrauschen müssen erneut entrauscht werden, was pro Bild mehrere Minuten dauern kann.",
         "aiMapsMessage": "Möchtest du die Tiefen- und Normal-Maps wirklich leeren?\n\nBilder mit Objektivunschärfe, Nebel oder Neubeleuchtung erstellen ihre Maps beim nächsten Öffnen neu.",
-        "aiMessage": "Sind Sie sicher, dass Sie alle KI-generierten Tags von allen Bildern in allen aktiven Stammordnern entfernen möchten?\n\nBenutzerdefinierte Tags sind nicht betroffen. Diese Aktion kann nicht rückgängig gemacht werden.",
+        "aiMessage": "KI-Stichwörter von allen Fotos in deinen Bibliotheksordnern entfernen?\n\nSelbst hinzugefügte Stichwörter bleiben erhalten. Das kann nicht rückgängig gemacht werden.",
         "aiUpscaleMessage": "Möchtest du den RapidRes-Cache wirklich leeren?\n\nBilder mit aktiviertem RapidRes müssen erneut hochskaliert werden.",
-        "allMessage": "Sind Sie sicher, dass Sie alle KI-generierten und benutzerdefinierten Tags von allen Bildern in allen aktiven Stammordnern entfernen möchten?\n\nDiese Aktion kann nicht rückgängig gemacht werden.",
+        "aiShakeReductionMessage": "Möchtest du den Cache der Verwacklungsreduzierung wirklich leeren?\n\nBilder mit aktivierter Verwacklungsreduzierung müssen erneut verarbeitet werden.",
+        "allMessage": "Alle Stichwörter von allen Fotos in deinen Bibliotheksordnern entfernen, auch die selbst hinzugefügten?\n\nDas kann nicht rückgängig gemacht werden.",
         "cacheMessage": "Sind Sie sicher, dass Sie den Miniaturbild-Cache löschen möchten?\n\nAlle Miniaturbilder müssen neu generiert werden, was bei großen Ordnern dauern kann.",
-        "confirmAiTitle": "KI-Tags löschen bestätigen",
-        "confirmAllTitle": "Alle Tags löschen bestätigen",
+        "confirmAiTitle": "KI-Stichwörter entfernen?",
+        "confirmAllTitle": "Alle Stichwörter entfernen?",
         "confirmClear": "Löschen",
-        "confirmClearAi": "KI-Tags löschen",
-        "confirmClearAll": "Alle Tags löschen",
+        "confirmClearAi": "KI-Stichwörter entfernen",
+        "confirmClearAll": "Alle Stichwörter entfernen",
         "confirmDeleteAllEdits": "Alle Bearbeitungen löschen",
         "confirmResetLayout": "Layout zurücksetzen",
         "confirmResetLayoutTitle": "Arbeitsbereich-Layout zurücksetzen",
@@ -2197,7 +2655,7 @@
         "metadataMessage": "Möchtest du den Metadaten-Cache wirklich leeren?\n\nMetadaten werden beim Durchsuchen erneut aus deinen Dateien gelesen.",
         "modelsMessage": "Möchtest du die heruntergeladenen KI-Modelle wirklich entfernen?\n\nSie werden bei der nächsten Nutzung einer KI-Funktion erneut heruntergeladen.",
         "resetLayoutMessage": "Möchten Sie das Layout des Arbeitsbereichs wirklich zurücksetzen? Alle angedockten Panels, Breiten und Umschalter-Positionen werden auf ihre Standardwerte zurückgesetzt.",
-        "sidecarMessage": "Sind Sie sicher, dass Sie alle Filialdateien löschen möchten?\n\nDies entfernt dauerhaft alle Ihre Bearbeitungen für alle Bilder in allen aktiven Stammordnern.",
+        "sidecarMessage": "Sind Sie sicher, dass Sie alle Begleitdateien löschen möchten?\n\nDies entfernt dauerhaft alle Ihre Bearbeitungen für alle Bilder in allen Bibliotheksordnern und deren Unterordnern.",
         "videoProxiesMessage": "Möchtest du die Video-Proxys wirklich leeren?\n\nSie werden neu erstellt, sobald Proxys verwendet werden.",
         "videoReversedMessage": "Möchtest du die Rückwärts-Clips wirklich leeren?\n\nRückwärts-Clips werden bei der nächsten Verwendung neu vorbereitet.",
         "videoAnalysisMessage": "Möchtest du die Videoanalyse wirklich leeren?\n\nStabilisierung, KI-Masken, die jedem Frame folgen, Beats und Filmstreifen müssen erneut analysiert werden.",
@@ -2205,19 +2663,21 @@
       },
       "noFolders": "Keine Ordner ausgewählt",
       "refresh": "Aktualisieren",
+      "remove": "Entfernen",
       "reset": "Zurücksetzen",
       "resetLayoutDesc": "Setzt Panel-Docks, Größen und Umschalter auf das Standard-Layout zurück.",
       "resetLayoutTitle": "Arbeitsbereich-Layout zurücksetzen",
       "show": "Anzeigen",
       "statuses": {
         "aiDenoiseSuccess": "KI-Entrauschen-Cache erfolgreich geleert.",
-        "aiSuccess": "{{count}} Dateien aktualisiert. KI-Tags entfernt.",
-        "aiSuccess_one": "{{count}} Datei aktualisiert. KI-Tags entfernt.",
-        "aiSuccess_other": "{{count}} Dateien aktualisiert. KI-Tags entfernt.",
+        "aiShakeReductionSuccess": "Cache der Verwacklungsreduzierung erfolgreich geleert.",
+        "aiSuccess": "{{count}} Fotos aktualisiert. KI-Stichwörter entfernt.",
+        "aiSuccess_one": "{{count}} Foto aktualisiert. KI-Stichwörter entfernt.",
+        "aiSuccess_other": "{{count}} Fotos aktualisiert. KI-Stichwörter entfernt.",
         "aiUpscaleSuccess": "RapidRes-Cache erfolgreich geleert.",
-        "allSuccess": "{{count}} Dateien aktualisiert. Alle nicht-farbigen Tags entfernt.",
-        "allSuccess_one": "{{count}} Datei aktualisiert. Alle nicht-farbigen Tags entfernt.",
-        "allSuccess_other": "{{count}} Dateien aktualisiert. Alle nicht-farbigen Tags entfernt.",
+        "allSuccess": "{{count}} Fotos aktualisiert. Alle Stichwörter entfernt.",
+        "allSuccess_one": "{{count}} Foto aktualisiert. Alle Stichwörter entfernt.",
+        "allSuccess_other": "{{count}} Fotos aktualisiert. Alle Stichwörter entfernt.",
         "cacheSuccess": "Miniaturbild-Cache erfolgreich gelöscht.",
         "cleared": "Erfolgreich geleert.",
         "layoutResetSuccess": "Layout des Arbeitsbereichs auf Standard zurückgesetzt.",
@@ -2232,6 +2692,8 @@
         "aiMapsDesc": "Werden von Objektivunschärfe, Nebel und Neubeleuchtung genutzt.",
         "aiUpscale": "RapidRes",
         "aiUpscaleDesc": "Zwischengespeicherte 2x-Hochskalierungen von RapidRes.",
+        "aiShakeReduction": "Verwacklungsreduzierung",
+        "aiShakeReductionDesc": "Zwischengespeicherte Ergebnisse der Verwacklungsreduzierung.",
         "immich": "Immich",
         "immichDesc": "Heruntergeladene Originale. Beim Limit werden die ältesten zuerst entfernt; Bearbeitungen bleiben erhalten.",
         "logs": "Protokolle",
@@ -2259,20 +2721,16 @@
       "totalUsed": "RapidRAW belegt {{size}} auf diesem Gerät."
     },
     "general": {
+      "checkForUpdates": "Nach Updates suchen",
+      "checkForUpdatesDesc": "Fragt beim Öffnen des Startbildschirms die neueste Version auf GitHub ab.",
       "createXmp": "Fehlende XMP-Dateien erstellen",
-      "createXmpDesc": "Schreibt eine XMP-Datei für Fotos ohne eine, damit andere Apps Bewertungen, Farbmarkierungen und Tags sehen.",
-      "createXmpMissing": "XMP erstellen, falls fehlend",
+      "createXmpDesc": "Schreibt eine XMP-Datei für Fotos ohne eine, damit andere Apps Bewertungen, Farbmarkierungen und Stichwörter sehen.",
       "displayEditIcon": "Bearbeitungssymbol anzeigen",
       "displayEditIconDesc": "Markiert bearbeitete Fotos in der Bibliothek mit einem Symbol.",
-      "enableFocusMode": "Fokusmodus aktivieren",
-      "enableNeutralGreyCanvas": "Neutralgrauen Hintergrund aktivieren",
-      "enableOsTitlebar": "OS-Titelleiste aktivieren",
-      "enableToolFocusMode": "Werkzeug-Fokusmodus aktivieren",
-      "enableXmpSync": "XMP-Sync aktivieren",
       "focusMode": "Fokusmodus",
       "focusModeDesc": "Schließt andere Panels, wenn du eines öffnest.",
       "folderImageCounts": "Bildanzahl im Ordner",
-      "folderImageCountsDesc": "Wird angezeigt, wenn du in der Ordnerstruktur auf einen Ordner zeigst.",
+      "folderImageCountsDesc": "Wird neben Ordnern, Alben und Stichwörtern angezeigt, wenn du auf das Quellen-Panel zeigst.",
       "font": "Schriftart",
       "fontDesc": "Schriftart der Oberfläche.",
       "hideCollapsedPanels": "Eingeklappte Panels ausblenden",
@@ -2282,7 +2740,6 @@
       "neutralGreyCanvas": "Neutralgraue Arbeitsfläche",
       "neutralGreyCanvasDesc": "Zeigt Fotos unabhängig vom Design auf neutralem Grau, um Farbe und Belichtung zu beurteilen.",
       "poppins": "Poppins",
-      "showImageCounts": "Bildanzahl anzeigen",
       "system": "Systemstandard",
       "theme": "Design",
       "themeDesc": "Farben der Oberfläche.",
@@ -2295,7 +2752,14 @@
       "uiScaleDesc": "Unabhängig von der Anzeigeskalierung des Systems. Kompakt bietet mehr Platz auf kleinen Bildschirmen.",
       "uiScaleLarge": "Groß",
       "xmpSync": "XMP-Metadaten-Sync",
-      "xmpSyncDesc": "Synchronisiert Bewertungen, Farbmarkierungen und Tags mit XMP-Begleitdateien.",
+      "xmpSyncDesc": "Synchronisiert Bewertungen, Farbmarkierungen und Stichwörter mit XMP-Begleitdateien.",
+      "createXmpMissing": "XMP erstellen, falls fehlend",
+      "enableFocusMode": "Fokusmodus aktivieren",
+      "enableNeutralGreyCanvas": "Neutralgrauen Hintergrund aktivieren",
+      "enableOsTitlebar": "OS-Titelleiste aktivieren",
+      "enableToolFocusMode": "Werkzeug-Fokusmodus aktivieren",
+      "enableXmpSync": "XMP-Sync aktivieren",
+      "showImageCounts": "Bildanzahl anzeigen",
       "showEditIcon": "Auf bearbeiteten Miniaturen anzeigen"
     },
     "keybinds": {
@@ -2312,6 +2776,7 @@
         "copy_adjustments": "Ausgewählte Anpassungen kopieren",
         "copy_files": "Ausgewählte Datei(en) kopieren",
         "copy_image_path": "Pfad des/der ausgewählten Bilder kopieren",
+        "cull_remove": "Aus dem Vergleich der Aussortieransicht entfernen",
         "cycle_zoom": "Zoom durchwechseln",
         "delete_rejected": "Abgelehnte Datei(en) löschen",
         "delete_selected": "Ausgewählte Datei(en) löschen",
@@ -2426,7 +2891,8 @@
         "video_panel_inspector": "Inspektor-Panel ein-/ausblenden",
         "video_panel_effects": "Panel „Titel & Übergänge“ ein-/ausblenden",
         "video_panel_captions": "Untertitel-Panel ein-/ausblenden",
-        "video_panel_mixer": "Audiomixer-Panel ein-/ausblenden"
+        "video_panel_mixer": "Audiomixer-Panel ein-/ausblenden",
+        "toggle_history": "Verlaufsbedienfeld ein-/ausblenden"
       },
       "tips": {
         "cycle_zoom": "Wechselt zwischen Einpassen, 2x Einpassen und 100%.",
@@ -2478,6 +2944,7 @@
           "feature3": "Eine aufgeräumtere, fokussiertere Oberfläche"
         },
         "cloud": {
+          "description": "Führt generative Bearbeitungen per Abonnement auf RapidRAW-Servern aus. Gleiche Ergebnisse wie beim Selbst-Hosting, ohne Einrichtung oder starke GPU. Außerdem unterstützt es das Projekt.",
           "signedIn": {
             "active": "Cloud-Abonnement Aktiv",
             "inactive": "Kein aktives Abonnement",
@@ -2499,7 +2966,6 @@
           },
           "title": "Cloud-Dienst",
           "tooltip": "Führt generative Bearbeitungen per Abonnement auf RapidRAW-Servern aus. Gleiche Ergebnisse wie beim Selbst-Hosting, ohne Einrichtung oder starke GPU. Außerdem unterstützt es das Projekt.",
-          "description": "Führt generative Bearbeitungen per Abonnement auf RapidRAW-Servern aus.",
           "feature1": "Maximaler Komfort, keine Einrichtung",
           "feature2": "Gleiche Ergebnisse wie beim Selbst-Hosting",
           "feature3": "Keine leistungsstarke Hardware erforderlich"
@@ -2507,13 +2973,13 @@
         "connector": {
           "address": "AI Connector Adresse",
           "addressDesc": "Adresse und Port deines laufenden AI Connector.",
+          "description": "Nutzt deinen eigenen ComfyUI-Server für generative Bearbeitungen und eigene Workflows. Kostenlos, erfordert aber eine leistungsfähige GPU und ein laufendes ComfyUI.",
           "failed": "Verbindung fehlgeschlagen.",
           "success": "Verbindung erfolgreich!",
           "test": "Testen",
           "testing": "Wird getestet...",
           "title": "Selbstgehostet (RapidRAW AI Connector)",
           "tooltip": "Nutzt deinen eigenen ComfyUI-Server für generative Bearbeitungen und eigene Workflows. Kostenlos, erfordert aber eine leistungsfähige GPU und ein laufendes ComfyUI.",
-          "description": "Nutzt deinen eigenen ComfyUI-Server für generative Bearbeitungen und eigene Workflows.",
           "feature1": "Verwenden Sie Ihre eigene ComfyUI Instanz",
           "feature2": "Kostenlose erweiterte generative Bearbeitungen",
           "feature3": "Benutzerdefinierte Workflow-Auswahl"
@@ -2522,8 +2988,8 @@
           "description": "Führt Masken, Tagging und einfaches generatives Ersetzen auf diesem Computer aus.",
           "gpuAcceleration": "GPU-Beschleunigung",
           "gpuAccelerationDesc": "Führt Entrauschen, Masken, Tiefenkarten und Tagging auf der Grafikkarte aus. Deaktiviere es, wenn KI-Funktionen abstürzen oder falsch aussehen.",
-          "gpuAccelerationLabel": "GPU für KI-Modelle verwenden",
           "title": "Integrierte KI",
+          "gpuAccelerationLabel": "GPU für KI-Modelle verwenden",
           "feature1": "KI-Maskierung (Motiv, Himmel, Vordergrund)",
           "feature2": "Automatisches Bild-Tagging",
           "feature3": "Einfaches generatives Ersetzen auf dem Gerät"
@@ -2537,9 +3003,8 @@
         },
         "title": "Generative KI"
       },
-      "alwaysDecodeRaw": "RAW immer decodieren",
+      "alwaysDecodeRaw": "RAW für Vorschaubilder immer decodieren",
       "alwaysDecodeRawDesc": "Decodiert RAW-Dateien für Vorschaubilder, statt das eingebettete JPEG zu verwenden. Aktiviere es, wenn Vorschaubilder vom geöffneten Foto abweichen.",
-      "alwaysDecodeRawLabel": "RAW für Vorschaubilder immer decodieren",
       "backend": "Verarbeitungs-Backend",
       "backendDesc": "Die Grafik-API für die Verarbeitung. Belasse sie auf Auto, außer eine andere behebt Abstürze.",
       "backendFallback": "{{failed}} ist beim Start auf dieser GPU abgestürzt, daher wird vorerst {{using}} verwendet.",
@@ -2575,26 +3040,26 @@
         "addCamera": "Kamera hinzufügen…",
         "applyToNonRaw": "Auch auf Nicht-RAW-Dateien anwenden",
         "applyToNonRawDesc": "Gilt für JPEG, TIFF und PNG. Kamera-JPEGs sind meist schon bearbeitet, daher können die Standardwerte zu viel des Guten sein.",
-        "autoLensCorrection": "Automatische Objektivkorrektur",
         "autoLensCorrectionDesc": "Korrigiert Verzeichnung, chromatische Aberration und Vignettierung anhand des Objektivprofils in den Metadaten jedes Fotos.",
         "cameraDefaults": "Kameraspezifische Standardwerte",
         "cameraDefaultsDesc": "Fotos dieser Kameras erhalten ein eigenes Preset; andere Kameras verwenden das Standard-Preset.",
         "cameraPresetMissing": "Das gewählte Preset wurde gelöscht, daher verwendet diese Kamera das Standard-Preset.",
         "description": "Mit Standardwerten werden RAW-Miniaturen berechnet, statt eingebettete Vorschauen zu nutzen, und laden anfangs langsamer.",
-        "lensCorrection": "Objektivkorrektur",
+        "lensCorrection": "Automatische Objektivkorrektur",
         "noCamerasFound": "Keine weiteren Kameras im geöffneten Ordner gefunden.",
         "noPreset": "Keins (neutral)",
         "preset": "Standard-Preset",
         "presetMissing": "Das gewählte Preset wurde gelöscht, daher verwenden unbearbeitete Fotos neutrale Werte.",
         "removeCamera": "Kamera entfernen",
         "sameAsAllCameras": "Wie alle Kameras",
-        "scope": "Anwenden auf",
         "sliderReset": "Regler zurücksetzen",
         "sliderResetDefaults": "Standardanpassungen",
         "sliderResetDesc": "Worauf ein Regler per Doppelklick oder in der Schnellbearbeitung zurückkehrt. Maskenregler werden immer auf neutral zurückgesetzt.",
         "sliderResetNeutral": "Neutraler Wert",
         "title": "Standardanpassungen",
         "presetTooltip": "Gilt für unbearbeitete Fotos und wird von „Anpassungen zurücksetzen“ verwendet. Masken, Zuschnitte und Transformationen werden ausgelassen, da sie nur zum Foto passen, auf dem sie erstellt wurden.",
+        "autoLensCorrection": "Automatische Objektivkorrektur",
+        "scope": "Anwenden auf",
         "presetDesc": "Gilt für unbearbeitete Fotos und wird von „Anpassungen zurücksetzen“ verwendet."
       },
       "display": {
@@ -2616,7 +3081,6 @@
         "remove": "Entfernen",
         "title": "Bearbeiten in"
       },
-      "enableLivePreviews": "Live-Vorschauen aktivieren",
       "ffmpeg": "FFmpeg",
       "ffmpegDesc": "Dekodiert und kodiert Video und Audio. RapidRAW bringt eine eigene Kopie mit.",
       "ffmpegBundledDesc": "Videos verwenden das integrierte FFmpeg {{version}}.",
@@ -2638,7 +3102,6 @@
       "images": "Bilder",
       "linuxCompat": "Linux Kompatibilitätsmodus",
       "linuxCompatDesc": "Umgeht GPU-Treiberfehler, die das Fenster leer lassen. Nvidia unter X11 erhält dies bereits automatisch.",
-      "linuxCompatLabel": "Kompatibilitätsmodus aktivieren",
       "livePreviewQuality": "Qualität der Live-Vorschau",
       "livePreviewQualityDesc": "Auflösung und Kompression beim Ziehen von Reglern. Die Bedienung reagiert schneller.",
       "livePreviews": "Interaktive Live-Vorschauen",
@@ -2649,7 +3112,6 @@
         "dynamic": "Dynamisch",
         "static": "Feste Auflösung"
       },
-      "nativeDpi": "In nativer DPI rendern",
       "preprocessing": {
         "appleRaw9": "Apple RAW 9 Engine",
         "appleRaw9Desc": "Decodiert mit Apples Core Image, das auf der Neural Engine entrauscht, aber langsamer ist. Erfordert macOS 27 und eine unterstützte Kamera; andere Dateien nutzen den integrierten Decoder.",
@@ -2659,24 +3121,33 @@
         "baselineExposureAmount": "Basiswert",
         "baselineExposureAmountDesc": "Belichtung, die zu RAW-Dateien addiert wird. darktable verwendet +0,7 LW.",
         "baselineExposureDesc": "Hellt RAW-Dateien um einen festen Wert auf, oder um den Wert des DNG-Tags BaselineExposure, falls vorhanden.",
+        "captureSharpening": "Eingangsschärfe",
+        "captureSharpeningDesc": "Stellt in RAW-Dateien feine Details wieder her, die durch Objektiv, Sensor und Demosaicing verloren gehen.",
         "colorNr": "Basis-Farbrauschreduzierung",
         "colorNrDesc": "Entfernt Farbrauschen früh in der RAW-Pipeline.",
         "defaultNonRawTonemapper": "Standard-Tonemapper (Nicht-RAW)",
         "defaultNonRawTonemapperDesc": "Tonemapper für alle Nicht-RAW-Bilder.",
         "defaultRawTonemapper": "Standard-Tonemapper (RAW)",
         "defaultRawTonemapperDesc": "Tonemapper für alle RAW-Dateien.",
-        "enableAppleRaw9": "Apple RAW 9 für RAW-Dateien verwenden",
-        "enableBaselineExposure": "Basisbelichtung auf RAW-Dateien anwenden",
-        "enableHighlightPreservation": "Lichterschutz-Modi der Kamera ausgleichen",
-        "enableHotPixels": "Hot- und Deadpixel entfernen",
-        "enablePreprocessingNonRaws": "Für Nicht-RAWs aktivieren",
-        "enableTonemapperOverride": "Tonemapper-Override aktivieren",
         "highlightPreservation": "Ausgleich der Lichterschutz-Modi",
         "highlightPreservationDesc": "Gleicht die Belichtung aus, die Modi wie Fujifilm DR200/DR400 oder Nikon Active D-Lighting zurückhalten.",
         "highlightRecovery": "RAW-Lichterwiederherstellung",
         "highlightRecoveryDesc": "Steuert, wie viele Details aus beschnittenen Lichtern wiederhergestellt werden. Höhere Werte stellen mehr her, können aber rosa Artefakte einführen.",
         "hotPixels": "Hotpixel-Entfernung",
         "hotPixelsDesc": "Repariert heiße, hängende und tote Sensorpixel in RAW-Dateien. Nur isolierte Pixel werden ersetzt, Sterne bleiben erhalten.",
+        "title": "Bildvorverarbeitung",
+        "tonemapperOptions": {
+          "agx": "AgX",
+          "basic": "Standard"
+        },
+        "tonemapperOverride": "Globaler Tonemapper-Override",
+        "tonemapperOverrideDesc": "Verwendet einen Tonemapper für alle Bilder und blendet den Tonemapper-Schalter im Anpassungen-Panel aus.",
+        "enableAppleRaw9": "Apple RAW 9 für RAW-Dateien verwenden",
+        "enableBaselineExposure": "Basisbelichtung auf RAW-Dateien anwenden",
+        "enableHighlightPreservation": "Lichterschutz-Modi der Kamera ausgleichen",
+        "enableHotPixels": "Hot- und Deadpixel entfernen",
+        "enablePreprocessingNonRaws": "Für Nicht-RAWs aktivieren",
+        "enableTonemapperOverride": "Tonemapper-Override aktivieren",
         "linearOptions": {
           "auto": "Auto",
           "gamma": "Gamma anwenden",
@@ -2684,14 +3155,7 @@
           "skip_calib": "Kalibrierung überspringen"
         },
         "linearRaw": "Lineare RAW-Verarbeitung",
-        "linearRawDesc": "Behebt Farbstiche oder einen Rosastich in einigen DNG-Dateien.",
-        "title": "Bildvorverarbeitung",
-        "tonemapperOptions": {
-          "agx": "AgX",
-          "basic": "Standard"
-        },
-        "tonemapperOverride": "Globaler Tonemapper-Override",
-        "tonemapperOverrideDesc": "Verwendet einen Tonemapper für alle Bilder und blendet den Tonemapper-Schalter im Anpassungen-Panel aus."
+        "linearRawDesc": "Behebt Farbstiche oder einen Rosastich in einigen DNG-Dateien."
       },
       "previewRes": "Vorschauauflösung",
       "previewResDesc": "Maximale Vorschaugröße. Niedrigere Werte sind schneller.",
@@ -2724,36 +3188,48 @@
       "wgpuDescAndroid": "Unter Android nicht verfügbar.",
       "wgpuDescLinuxExperimental": "Experimentell unter Linux und möglicherweise instabil.",
       "wgpuDescLinuxX11": "Unter X11 nicht verfügbar.",
-      "wgpuLabel": "Direktes WGPU-Rendern aktivieren",
       "workerThreads": "Miniaturbild-Worker-Threads",
       "workerThreadsDesc": "Mehr Threads laden Ordner schneller, nutzen aber mehr CPU und RAM.",
       "wgpuDesc": "Zeichnet die Vorschau direkt auf der GPU statt über die Webansicht, für schnellere Live-Vorschauen.",
+      "alwaysDecodeRawLabel": "RAW für Vorschaubilder immer decodieren",
+      "enableLivePreviews": "Live-Vorschauen aktivieren",
+      "linuxCompatLabel": "Kompatibilitätsmodus aktivieren",
+      "nativeDpi": "In nativer DPI rendern",
+      "wgpuLabel": "Direktes WGPU-Rendern aktivieren",
       "thumbnailRes": "Miniaturbild-Auflösung",
       "thumbnailResDesc": "Bestimmt die Auflösung der generierten Bibliothek-Miniaturbilder. Höhere Werte erzeugen schärfere Bilder.",
       "wgpuDescRecommended": "Umgeht die Browser-Kodierung für sofort reagierende Live-Vorschauen. Sehr empfehlenswert für die Leistung."
     },
     "tagging": {
-      "addCustomPlaceholder": "Benutzerdefinierte KI-Tags hinzufügen (kommagetrennt)...",
-      "addCustomTooltip": "KI-Tag hinzufügen",
+      "addCustomPlaceholder": "Eigene KI-Stichwörter hinzufügen (kommagetrennt)…",
+      "addCustomTooltip": "KI-Stichwort hinzufügen",
+      "aiTagging": "Automatische Stichwortvorschläge",
+      "aiTaggingDesc": "Zeigt Stichwortvorschläge unter dem Stichwortfeld, sobald Fotos ausgewählt sind, mit einem lokalen CLIP-Modell, das bei der ersten Verwendung geladen wird. Erst ein angenommener Vorschlag wird hinzugefügt.",
+      "amount": "Betrag",
+      "clearCustomTooltip": "KI-Stichwortliste leeren",
+      "customList": "Eigene KI-Stichwortliste",
+      "customListDesc": "Wenn gesetzt, verwenden die KI-Stichwortvorschläge nur diese Stichwörter statt der integrierten Liste. Nur Englisch.",
+      "noCustomTags": "Keine eigenen KI-Stichwörter, integrierte Liste wird verwendet",
+      "removeCustomTooltip": "Stichwort \"{{tag}}\" entfernen",
+      "title": "Stichwörter",
+      "keywordList": "Stichwortliste",
+      "keywordListDesc": "Importiert oder exportiert deine Stichwörter als Textdatei im Format von Lightroom Classic.",
+      "importList": "Importieren…",
+      "exportList": "Exportieren…",
+      "listFile": "Stichwortliste",
+      "listExported": "Stichwortliste exportiert",
+      "listImported_one": "{{count}} neues Stichwort importiert",
+      "listImported_other": "{{count}} neue Stichwörter importiert",
       "addShortcutsPlaceholder": "Shortcuts hinzufügen (kommagetrennt)...",
       "addShortcutTooltip": "Shortcut hinzufügen",
-      "aiTagging": "KI-Tagging",
-      "aiTaggingDesc": "Taggt Fotos für die Suche mit einem lokalen CLIP-Modell. Das Modell wird heruntergeladen und das Durchsuchen von Ordnern wird langsamer.",
-      "amount": "Betrag",
       "automaticAiTagging": "Automatisches KI-Tagging",
-      "clearCustomTooltip": "KI-Tag-Liste löschen",
       "clearShortcutsTooltip": "Tagging-Shortcuts löschen",
-      "customList": "Benutzerdefinierte KI-Tag-Liste",
-      "customListDesc": "Wenn gesetzt, verwendet das KI-Tagging nur diese Tags statt der integrierten Liste. Nur Englisch.",
       "maxAiTags": "Maximale KI-Tags",
       "maxAiTagsDesc": "Wie viele Tags die KI-Verschlagwortung einem Foto höchstens gibt.",
-      "noCustomTags": "Keine eigenen KI-Tags, integrierte Liste wird verwendet",
       "noShortcuts": "Keine Shortcuts hinzugefügt",
-      "removeCustomTooltip": "Tag \"{{tag}}\" entfernen",
       "removeShortcutTooltip": "Shortcut \"{{shortcut}}\" entfernen",
       "shortcuts": "Tagging-Shortcuts",
-      "shortcutsDesc": "Tags, die im Tagging-Kontextmenü angeboten werden.",
-      "title": "Tagging"
+      "shortcutsDesc": "Tags, die im Tagging-Kontextmenü angeboten werden."
     },
     "thanks": {
       "description": "Ein großes Dankeschön an die folgenden Projekte, die für die Entwicklung von RapidRAW sehr wichtig waren:",
@@ -2763,6 +3239,7 @@
         "depth": "Für das Modell zur monokularen Tiefenschätzung (Tiefenmasken).",
         "efficientsam3": "Für das effiziente, aus SAM 3 destillierte Segmentierungsmodell der KI-Himmel- und Textmasken.",
         "ffmpeg": "Für die Bibliotheken, die Video und Audio decodieren, abspielen und exportieren (LGPL).",
+        "fftformer": "Für das KI-Modell zum Entfernen von Unschärfe hinter der Verwacklungsreduzierung, trainiert mit dem RealBlur-Datensatz (MIT).",
         "lama": "Für das leistungsstarke Bild-Inpainting-Modell.",
         "lensfun": "Für die unschätzbare Open-Source-Bibliothek für Objektivkorrektur.",
         "libgphoto2": "Für die umfassende Kamera-Kommunikationsbibliothek, die RapidRAWs Tethering und Fernauslösung ermöglicht.",
@@ -2775,18 +3252,48 @@
         "span": "Für das KI-Basismodell von RapidRes, der 2x-KI-Hochskalierung in RapidRAW, von RapidRAW auf die eigene RAW-Pipeline feinabgestimmt (von Philip Hofmann, CC BY 4.0).",
         "spektrafilm": "Für die spektralbasierten Filmemulations-LUTs von Andrea Volpato, die RapidRAWs integrierte Filmemulationen ermöglichen. Lizenziert unter CC BY-SA 4.0.",
         "you": "Dafür, dass Sie RapidRAW nutzen. Ihr Interesse hält dieses Projekt am Leben.",
-        "youLabel": "Ihnen"
+        "youLabel": "Ihnen",
+        "deepfilternet": "Für das Sprachverbesserungsmodell, das Stimmen in Video-Audio von Hintergrundgeräuschen trennt (MIT/Apache-2.0).",
+        "demucs": "Für das Hybrid-Transformer-Demucs-Modell, das Musik in Schlagzeug, Bass, Gesang und andere Instrumente trennt (MIT)."
       },
       "title": "Besonderer Dank"
     },
     "themes": {
       "dark": "Dunkel",
       "grey": "Grau",
-      "light": "Hell"
+      "light": "Hell",
+      "system": "System"
     },
     "title": "Einstellungen",
     "tooltips": {
       "goHome": "Zur Startseite"
+    },
+    "library": {
+      "title": "Bibliothek",
+      "description": "Bewertungen, Markierungen und Stichwörter über XMP-Dateien mit anderen Apps teilen, mit Lightroom Classic auch Alben.",
+      "lightroom": {
+        "title": "Lightroom Classic",
+        "description": "Überträgt Bewertungen, Markierungen, Farbmarkierungen, Stichwörter und Alben zurück in importierte Lightroom-Classic-Kataloge.",
+        "install": "Lightroom-Plug-in installieren…",
+        "chooseFolder": "Modules-Ordner von Lightroom auswählen",
+        "installed": "Plug-in in {{path}} installiert. Es wird beim nächsten Start von Lightroom geladen.",
+        "pluginMissing": "Lightroom-Plug-in nicht installiert",
+        "applying": "Lightroom übernimmt Änderungen…",
+        "missing_one": "{{count}} Foto nicht in diesem Katalog",
+        "missing_other": "{{count}} Fotos nicht in diesem Katalog",
+        "failed_one": "{{count}} Änderung konnte Lightroom nicht übernehmen",
+        "failed_other": "{{count}} Änderungen konnte Lightroom nicht übernehmen",
+        "waiting_one": "{{count}} Änderung wartet auf Lightroom",
+        "waiting_other": "{{count}} Änderungen warten auf Lightroom",
+        "upToDate": "Aktuell · zuletzt übernommen {{date}}",
+        "neverApplied": "Noch keine Änderungen gesendet",
+        "syncNow": "Jetzt synchronisieren",
+        "stopSyncing": "Synchronisierung beenden",
+        "lastRead": "aus Lightroom gelesen {{date}}",
+        "closeLightroom": "Lightroom hat diesen Katalog geöffnet. Die Änderungen werden gelesen, sobald Lightroom geschlossen ist.",
+        "stopSyncingMessage": "RapidRAW liest dann keine Änderungen mehr aus {{name}} und sendet keine mehr dorthin. Bereits importierte Fotos, Stichwörter und Alben bleiben erhalten."
+      },
+      "importDescription": "Übernimmt Bewertungen, Markierungen, Stichwörter und Alben aus Lightroom Classic, Capture One, darktable oder digiKam."
     }
   },
   "tethering": {
@@ -2912,6 +3419,7 @@
       "importFailed": "LUTs konnten nicht importiert werden",
       "intensity": "Intensität",
       "label": "LUT",
+      "cameraLut": "Wandelt Log-Material um. Unter „Kamera-Log“ auswählen.",
       "removeLut": "LUT entfernen",
       "select": "Auswählen",
       "selectLutFile": "Eine LUT-Datei auswählen",
@@ -2958,16 +3466,17 @@
         "offline": "Keine Internetverbindung.",
         "missingFolder": "Der Ordner fehlt."
       }
+    },
+    "toolbar": {
+      "more": "Mehr"
     }
   },
   "video": {
     "captions": {
       "add": "Hinzufügen",
-      "backdrop": "Texthintergrund",
       "bold": "Fett",
       "color": "Farbe",
       "delete": "Untertitel löschen",
-      "downloading": "Modell wird heruntergeladen… {{percent}}%",
       "editText": "Text bearbeiten",
       "empty": "Noch keine Untertitel.",
       "exportSrt": "SRT exportieren",
@@ -2995,6 +3504,33 @@
       "replaceMessage_other": "Die {{count}} vorhandenen Untertitel werden ersetzt.",
       "replace": "Ersetzen",
       "append": "Anhängen",
+      "splitAtPlayhead": "Am Abspielkopf teilen",
+      "mergeSelected": "Auswahl zusammenführen",
+      "deleteSelected": "Auswahl löschen",
+      "selectAll": "Alle Untertitel auswählen",
+      "copyText": "Text kopieren",
+      "textCopied": "Untertiteltext kopiert.",
+      "copyFailed": "Der Untertiteltext konnte nicht kopiert werden.",
+      "deleteAll": "Alle Untertitel löschen",
+      "deleteAllConfirm": "Alle löschen",
+      "deleteAllMessage": "Alle Untertitel werden gelöscht.",
+      "speech": "Sprache zu Text",
+      "lengthLabel": "Länge",
+      "length": {
+        "lines": "Zwei Zeilen",
+        "line": "Eine Zeile",
+        "short": "Kurz"
+      },
+      "removeFillers": "Füllwörter entfernen",
+      "removeFillersHint": "Lässt Verzögerungslaute wie „äh“ oder „ähm“ weg.",
+      "highlight": "Gesprochenes Wort hervorheben",
+      "highlightColor": "Hervorhebungsfarbe",
+      "highlightBold": "Hervorhebung fett",
+      "transcript": "Transkript",
+      "followClips": "Clips folgen",
+      "stopFollowing": "Clips nicht mehr folgen",
+      "backdrop": "Texthintergrund",
+      "downloading": "Modell wird heruntergeladen… {{percent}}%",
       "files": "Untertiteldateien"
     },
     "clip": {
@@ -3037,6 +3573,7 @@
       "exportVideos": "Videos exportieren",
       "exported_one": "{{count}} Video exportiert",
       "exported_other": "{{count}} Videos exportiert",
+      "h264Limit": "H.264 reicht bis {{size}} px, daher wird dieser Export verkleinert. Wähle HEVC für die volle Größe.",
       "hardwareEncoding": "GPU-Kodierung",
       "mixedNote_one": "{{count}} Video wird separat exportiert.",
       "mixedNote_other": "{{count}} Videos werden separat exportiert.",
@@ -3113,6 +3650,7 @@
       "kbps": "{{value}} kbit/s",
       "fps": "{{fps}} fps",
       "originalRate": "Original ({{fps}} fps)",
+      "originalSize": "Original ({{width}} × {{height}})",
       "proResQuality": {
         "high": "422 HQ",
         "medium": "422",
@@ -3131,6 +3669,8 @@
       "buttonMultiple_one": "{{count}} Video exportieren",
       "buttonMultiple_other": "{{count}} Videos exportieren",
       "uploading": "Wird zu Immich hochgeladen… {{percent}}%",
+      "waiting_one": "Warte auf Originale · {{count}} Clip offline",
+      "waiting_other": "Warte auf Originale · {{count}} Clips offline",
       "keptLocally": "Nicht zu Immich hochgeladen ({{reason}}). Gespeichert in {{folder}}."
     },
     "inspector": {
@@ -3192,8 +3732,14 @@
       "detachAudio": "Audio trennen",
       "direction": "Richtung",
       "directions": {
+        "bright": "Lichter zuerst",
+        "clockwise": "Im Uhrzeigersinn",
+        "counterClockwise": "Gegen den Uhrzeigersinn",
+        "dark": "Schatten zuerst",
         "down": "Nach unten",
+        "in": "Hineinzoomen",
         "left": "Nach links",
+        "out": "Herauszoomen",
         "right": "Nach rechts",
         "up": "Nach oben"
       },
@@ -3201,7 +3747,9 @@
       "editLook": "Anpassungen bearbeiten",
       "eq": {
         "high": "Höhen",
+        "highMid": "Hohe Mitten",
         "low": "Tiefen",
+        "lowMid": "Tiefe Mitten",
         "mid": "Mitten"
       },
       "fade": "Blende",
@@ -3282,6 +3830,8 @@
       "matteNoSource": "Nichts auf der Spur darüber.",
       "frameInterpolation": "Frame-Interpolation",
       "cameraLogDetected": "{{name}} (erkannt)",
+      "mixed": "Gemischt",
+      "detachMuted": "Schalte den Ton des Clips ein, um das Audio zu trennen.",
       "cornerPin": "Eckpunkte",
       "views": {
         "video": "Video",
@@ -3293,7 +3843,22 @@
       "end": "Ende",
       "cornerRadius": "Eckenradius",
       "captionCount_one": "{{count}} Untertitel ausgewählt",
-      "captionCount_other": "{{count}} Untertitel ausgewählt"
+      "captionCount_other": "{{count}} Untertitel ausgewählt",
+      "codec": "Codec",
+      "textCase": {
+        "none": "Originalschreibung",
+        "upper": "Großbuchstaben",
+        "lower": "Kleinbuchstaben"
+      },
+      "backdropOpacity": "Deckkraft des Texthintergrunds",
+      "channels": "Kanäle",
+      "channelModes": {
+        "stereo": "Stereo",
+        "mono": "Mono",
+        "left": "Links",
+        "right": "Rechts"
+      },
+      "duckFade": "Absenkungsübergang"
     },
     "jobs": {
       "cancel": "Abbrechen",
@@ -3311,7 +3876,9 @@
         "loudness": "Lautheit",
         "captions": "Transkription",
         "beats": "Beat-Erkennung",
-        "upload": "Immich-Upload"
+        "upload": "Immich-Upload",
+        "voice": "Stimmtrennung",
+        "instruments": "Instrumententrennung"
       }
     },
     "keyframes": {
@@ -3325,6 +3892,7 @@
       "deleteAll": "Alle Keyframes löschen",
       "allValues": "Alle Werte",
       "transform": "Transformations-Keyframes",
+      "equalizer": "Equalizer-Keyframes",
       "ease": {
         "linear": "Linear",
         "easeIn": "Ease-In",
@@ -3360,12 +3928,12 @@
       "aiFollowing": "Folgt jedem Frame.",
       "lost": "Objekt verloren. Versuche einen Bereich mit mehr Details.",
       "noShape": "Zeichne zuerst eine Form- oder Pinselmaske.",
-      "title": "Maske tracken",
       "aiFollowPartial": "Folgt einem Teil des Clips.",
       "mask": "Maske",
       "custom": "Benutzerdefiniert",
       "maskArea": "Den Bereich unter der Maske tracken",
-      "customArea": "Einen Bereich tracken, den du auf dem Video platzierst"
+      "customArea": "Einen Bereich tracken, den du auf dem Video platzierst",
+      "title": "Maske tracken"
     },
     "stampTracking": {
       "title": "Tracking",
@@ -3399,6 +3967,7 @@
       "search": "Suchen",
       "insertAtPlayhead": "An Abspielposition einfügen",
       "overwriteAtPlayhead": "An Abspielposition überschreiben",
+      "revealInTimeline": "In der Zeitleiste anzeigen",
       "all": "Alle",
       "unused": "Nicht verwendet",
       "used": "In der Zeitleiste verwendet",
@@ -3484,6 +4053,7 @@
       "name_other": "Verschachtelt {{count}}"
     },
     "timeline": {
+      "revealInMedia": "In Projektmedien anzeigen",
       "addTitle": "Titel hinzufügen",
       "adjustmentLayer": "Einstellungsebene",
       "clearRange": "In und Out löschen",
@@ -3493,6 +4063,7 @@
       "duplicate": "Duplizieren",
       "fit": "Einpassen",
       "hideBeats": "Beats ausblenden",
+      "hideWaveform": "Wellenform ausblenden",
       "crossfade": "Überblendung",
       "removeCrossfade": "Überblendung entfernen",
       "hideTrack": "Spur ausblenden",
@@ -3523,6 +4094,7 @@
       "setIn": "In-Punkt setzen",
       "setOut": "Out-Punkt setzen",
       "showBeats": "Beats einblenden",
+      "showWaveform": "Wellenform einblenden",
       "showTrack": "Spur einblenden",
       "snapping": "Einrasten",
       "solid": "Farbfläche",
@@ -3548,11 +4120,19 @@
       "dragIn": "Ziehen, um den In-Punkt zu verschieben",
       "dragOut": "Ziehen, um den Out-Punkt zu verschieben",
       "collapse": "Zeitleiste einklappen",
-      "expand": "Zeitleiste ausklappen"
+      "expand": "Zeitleiste ausklappen",
+      "portraitLayout": "Hochformat-Layout",
+      "splitChannels": "Kanäle aufteilen",
+      "renameTrack": "Spur umbenennen",
+      "trimLinkedHint": "Ziehen zum Trimmen, {{alt}}+Ziehen zum Rollen, {{shift}}+Ziehen trimmt nur diesen Clip",
+      "volumeHint": "Ziehen ändert die Lautstärke, {{alt}}+Klick fügt einen Keyframe hinzu oder entfernt ihn",
+      "normalizeLoudness": "Lautheit normalisieren"
     },
     "titles": {
       "presets": {
+        "bigBold": "Groß & fett",
         "lowerThird": "Bauchbinde",
+        "minimal": "Minimal",
         "title": "Titel"
       },
       "text": "Text"
@@ -3570,6 +4150,11 @@
       "reframeFailed": "Der Clip konnte nicht reframt werden.",
       "frameFailed": "Dieser Frame kann nicht angezeigt werden.",
       "needsGpuRenderer": "Die Videobearbeitung benötigt den GPU-Renderer."
+    },
+    "gpuRenderer": {
+      "title": "Videobearbeitung nicht verfügbar",
+      "message": "Die Videobearbeitung benötigt {{setting}}. Aktiviere es unter {{settings}} › {{category}} und starte RapidRAW neu.",
+      "openSettings": "Einstellungen öffnen"
     },
     "tracking": {
       "backward": "Rückwärts",
@@ -3605,25 +4190,33 @@
         "fillTip": "Bedeckt die Fläche und schneidet Überstehendes ab",
         "fitTip": "Zeigt die ganze Ebene innerhalb der Fläche",
         "stretchTip": "Streckt die Ebene auf die Ecken der Fläche"
-      }
+      },
+      "area": "Bereich",
+      "motion": "Bewegung",
+      "direction": "Richtung"
     },
     "transitions": {
       "blur": "Unschärfe",
       "dipToBlack": "Schwarzblende",
-      "dipToWhite": "Weißblende",
       "dissolve": "Überblenden",
-      "iris": "Irisblende",
+      "flash": "Blitz",
+      "glitch": "Glitch",
+      "lumaFade": "Luma-Überblendung",
       "none": "Keine",
       "push": "Schieben",
+      "shake": "Erschütterung",
       "slide": "Gleiten",
       "spin": "Drehen",
-      "whip": "Reißschwenk",
       "wipe": "Wischen",
       "zoom": "Zoom",
+      "zoomBlur": "Zoom-Unschärfe",
       "fade": "Blende",
       "pop": "Aufploppen",
       "typewriter": "Schreibmaschine",
-      "words": "Wort für Wort"
+      "words": "Wort für Wort",
+      "dipToWhite": "Weißblende",
+      "iris": "Irisblende",
+      "whip": "Reißschwenk"
     },
     "frame": {
       "export": "Frame exportieren",
@@ -3689,7 +4282,8 @@
       "noRecent": "Keine zuletzt geöffneten Projekte",
       "removeFromRecent": "Aus letzten Projekten entfernen",
       "more": "Mehr…",
-      "saveAs": "Projekt speichern unter"
+      "saveAs": "Projekt speichern unter",
+      "fpsMismatch": "Dieser Clip hat {{clip}} fps, das Projekt {{project}} fps."
     },
     "proxies": {
       "title": "Proxys",
@@ -3722,7 +4316,7 @@
         "custom": "Benutzerdefiniert"
       },
       "keyColor": "Key-Farbe",
-      "pickColor": "Vom Bildschirm aufnehmen",
+      "pickColor": "Aus dem Bild aufnehmen",
       "tolerance": "Toleranz",
       "softness": "Weichheit",
       "spill": "Spill"
@@ -3731,8 +4325,30 @@
       "equalizer": "Equalizer",
       "enhance": "Verbessern",
       "off": "Aus",
-      "resetEqualizer": "Equalizer zurücksetzen",
-      "compressorInfo": "Schwelle {{threshold}} · Verhältnis {{ratio}}:1"
+      "compressorInfo": "Schwelle {{threshold}} · Verhältnis {{ratio}}:1",
+      "loudnessFailed": "Lautheit konnte nicht gemessen werden.",
+      "loudnessUnmeasured": "Einige Clips sind zu kurz oder zu leise zum Messen.",
+      "loudnessLimited": "Einige Clips bleiben unter dem Ziel, weil ihre Lautstärke schon am Maximum ist.",
+      "separation": "Trennung",
+      "separationModes": {
+        "voice": "Stimme",
+        "instruments": "Instrumente"
+      },
+      "separationTips": {
+        "voice": "Trennt Sprache von Hintergrundgeräuschen",
+        "instruments": "Trennt Musik in Schlagzeug, Bass, Gesang und andere Instrumente"
+      },
+      "separating": "Trennen… {{percent}}%",
+      "separationFailed": "Dieses Audio konnte nicht getrennt werden.",
+      "stems": {
+        "voice": "Stimme",
+        "background": "Hintergrund",
+        "drums": "Schlagzeug",
+        "bass": "Bass",
+        "other": "Andere",
+        "vocals": "Gesang"
+      },
+      "resetEqualizer": "Equalizer zurücksetzen"
     },
     "timelapse": {
       "create": "Zeitraffer erstellen",
@@ -3773,8 +4389,10 @@
       "trim_other": "{{count}} Elemente trimmen",
       "edit_one": "{{type}} bearbeiten",
       "edit_other": "{{count}} Elemente bearbeiten",
-      "speed": "Geschwindigkeit ändern",
-      "transition": "Übergang bearbeiten",
+      "speed_one": "Geschwindigkeit ändern",
+      "speed_other": "Geschwindigkeit ändern",
+      "transition_one": "Übergang bearbeiten",
+      "transition_other": "Übergang bearbeiten",
       "split": "Teilen",
       "join": "Verbinden",
       "timeline": "Zeitleiste bearbeiten",
@@ -3793,7 +4411,48 @@
       },
       "settings": "Projekteinstellungen",
       "tracks": "Spuren bearbeiten",
-      "project": "Projekt bearbeiten"
+      "project": "Projekt bearbeiten",
+      "speed": "Geschwindigkeit ändern",
+      "transition": "Übergang bearbeiten"
+    },
+    "thumbnail": {
+      "title": "Vorschaubild",
+      "source": "Quelle",
+      "firstClip": "Erster Clip",
+      "frame": "Aufgenommener Frame",
+      "fromFrame": "Frame als Vorschaubild verwenden",
+      "chooseImage": "Bild auswählen…",
+      "reset": "Vorschaubild zurücksetzen",
+      "failed": "Vorschaubild konnte nicht festgelegt werden.",
+      "imageFiles": "Bilder"
+    }
+  },
+  "metadata": {
+    "iptc": {
+      "title": "Beschreibung",
+      "details": "Titel, Urheber & Ort",
+      "mixed": "Gemischt",
+      "location": "Ort",
+      "fields": {
+        "title": "Titel",
+        "caption": "Bildunterschrift",
+        "creator": "Urheber",
+        "copyright": "Copyright",
+        "sublocation": "Ortsdetail",
+        "city": "Stadt",
+        "state": "Bundesland / Region",
+        "country": "Land",
+        "countryCode": "Ländercode"
+      }
+    }
+  },
+  "menus": {
+    "tagging": {
+      "addTagTooltip": "Tag hinzufügen",
+      "noTags": "Keine Tags hinzugefügt",
+      "placeholder": "Tag hinzufügen...",
+      "removeTooltip": "Tag \"{{tag}}\" entfernen",
+      "shortcutsHeading": "TASTENKÜRZEL"
     }
   }
 }

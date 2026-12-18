@@ -1,15 +1,17 @@
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { TFunction } from 'i18next';
-import clsx from 'clsx';
 import { Check } from 'lucide-react';
 import { Animated, Keyframe, Ticks } from '../../../types/video';
 import { getVideo, useVideoStore } from '../../../store/useVideoStore';
+import { holdSeekResume } from '../../../store/videoPlayback';
 import { FINE_ADJUSTMENT_MULTIPLIER } from '../../../utils/fineAdjustment';
 import { frameTicks } from '../../../utils/video/time';
 import { alignHaptic } from '../../../utils/haptics';
@@ -21,6 +23,7 @@ import {
   segmentHandles,
   valueAt,
   withHandle,
+  withoutHandle,
 } from '../../../utils/video/animation';
 
 export interface CurveScale {
@@ -69,6 +72,7 @@ const PLOT_HEIGHT = HEIGHT - 2 * PAD;
 const POINT_RADIUS = 5;
 const HANDLE_RADIUS = 3;
 const HIT_RADIUS = 9;
+const PLAYHEAD_HIT = 4;
 
 const SNAP_DISTANCE = 5;
 const SAMPLES = 120;
@@ -132,6 +136,11 @@ const handlePoint = (keys: Array<Keyframe>, index: number, side: HandleSide) => 
     : { time: to.time - incoming[0] * span, value: to.value - incoming[1] * delta };
 };
 
+const bends = (keys: Array<Keyframe>, target: Target) => {
+  const segment = segmentOf(keys, target.index, target.side!);
+  return !!segment && Math.abs(segment.to.value - segment.from.value) > 1e-9;
+};
+
 const visibleHandles = (keys: Array<Keyframe>, selected: number | null): Array<Target> =>
   selected === null
     ? []
@@ -140,13 +149,20 @@ const visibleHandles = (keys: Array<Keyframe>, selected: number | null): Array<T
         { index: selected, side: 'in' as const },
         { index: selected, side: 'out' as const },
         { index: selected + 1, side: 'in' as const },
-      ].filter((target) => segmentOf(keys, target.index, target.side));
+      ].filter((target) => bends(keys, target));
 
 const sampleTimes = (keys: Array<Keyframe>, from: Ticks, to: Ticks) =>
   [
     ...Array.from({ length: SAMPLES + 1 }, (_, index) => from + ((to - from) * index) / SAMPLES),
     ...keys.flatMap((key) => (key.time > from && key.time < to ? [key.time - 1, key.time] : [])),
   ].sort((a, b) => a - b);
+
+const segmentDistance = (point: GraphPoint, a: GraphPoint, b: GraphPoint) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const along = clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / Math.max(1e-9, dx * dx + dy * dy), 0, 1);
+  return Math.hypot(a.x + along * dx - point.x, a.y + along * dy - point.y);
+};
 
 const autoScale = (
   value: Animated,
@@ -190,26 +206,41 @@ export const subscribeShownFrame = (onChange: () => void) =>
     if (!state.isPlaying || Math.floor(state.playhead / frame) !== Math.floor(previous.playhead / frame)) onChange();
   });
 
-function CurvePlayhead({ timeOf, from, to }: { timeOf(playhead: Ticks): Ticks | null; from: Ticks; to: Ticks }) {
+export function GraphPlayhead({
+  fractionOf,
+  style,
+}: {
+  fractionOf(playhead: Ticks): number | null;
+  style?: CSSProperties;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const place = () => {
       const line = ref.current;
       if (!line) return;
-      const time = timeOf(getVideo().playhead);
-      const visible = time !== null && time >= from && time <= to;
-      line.style.display = visible ? '' : 'none';
-      if (!visible) return;
-      const x = GUTTER + ((time - from) / Math.max(1, to - from)) * PLOT_WIDTH;
-      line.style.left = `${(x / WIDTH) * 100}%`;
+      const fraction = fractionOf(getVideo().playhead);
+      line.style.display = fraction === null ? 'none' : '';
+      if (fraction !== null) line.style.left = `${fraction * 100}%`;
     };
     place();
     return subscribeShownFrame(place);
-  }, [timeOf, from, to]);
+  }, [fractionOf]);
+  return <div ref={ref} className="absolute w-px bg-accent/60 pointer-events-none" style={style} />;
+}
+
+function CurvePlayhead({ timeOf, from, to }: { timeOf(playhead: Ticks): Ticks | null; from: Ticks; to: Ticks }) {
+  const fractionOf = useCallback(
+    (playhead: Ticks) => {
+      const time = timeOf(playhead);
+      return time !== null && time >= from && time <= to
+        ? (GUTTER + ((time - from) / Math.max(1, to - from)) * PLOT_WIDTH) / WIDTH
+        : null;
+    },
+    [timeOf, from, to],
+  );
   return (
-    <div
-      ref={ref}
-      className="absolute w-px bg-accent/60 pointer-events-none"
+    <GraphPlayhead
+      fractionOf={fractionOf}
       style={{ top: `${(PAD / 2 / HEIGHT) * 100}%`, bottom: `${(PAD / 2 / HEIGHT) * 100}%` }}
     />
   );
@@ -223,6 +254,7 @@ export default function CurveEditor({
   selected,
   format,
   playhead,
+  seek,
   points,
   onSelect,
   onChange,
@@ -235,18 +267,21 @@ export default function CurveEditor({
   selected: number | null;
   format(value: number): string;
   playhead?(playhead: Ticks): Ticks | null;
+  seek?(time: Ticks): void;
   points?: PointEditing;
   onSelect(index: number): void;
-  onChange(keys: Array<Keyframe>, index: number): void;
+  onChange(keys: Array<Keyframe>, index: number, merge: boolean): void;
   onMenu(event: ReactMouseEvent, index: number): void;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
+  const scrubbing = useRef(false);
   const [active, setActive] = useState<{ target: Target; scale: CurveScale } | null>(null);
   const keys = value.keys ?? [];
   const handles = visibleHandles(keys, selected);
   const scale = fixedScale ?? autoScale(value, from, to, handles, format);
   const shown = geometry(from, to, active?.scale ?? scale);
+  const line = sampleTimes(keys, from, to).map((time) => ({ x: shown.x(time), y: shown.y(valueAt(value, time)) }));
 
   const local = (event: { clientX: number; clientY: number }) => graphPoint(svgRef.current!, event, WIDTH, HEIGHT);
 
@@ -265,6 +300,25 @@ export default function CurveEditor({
       ],
       HIT_RADIUS,
     );
+  };
+
+  const onPlayhead = (x: number) => {
+    const time = seek && playhead ? playhead(getVideo().playhead) : null;
+    return time !== null && time >= from && time <= to && Math.abs(shown.x(time) - x) <= PLAYHEAD_HIT;
+  };
+
+  const onCurve = (x: number, y: number) =>
+    x >= GUTTER &&
+    line.some((point, index) => index > 0 && segmentDistance({ x, y }, line[index - 1], point) <= HIT_RADIUS);
+
+  const scrubTo = (x: number) => {
+    const snap = nearestWithin(
+      keys.flatMap((key) =>
+        key.time >= from && key.time <= to ? [{ target: key.time, distance: Math.abs(shown.x(key.time) - x) }] : [],
+      ),
+      SNAP_DISTANCE,
+    );
+    seek?.(snap ?? clamp(Math.round(shown.time(x)), from, to));
   };
 
   const begin = (event: ReactPointerEvent<SVGSVGElement>, target: Target, current: Array<Keyframe>) => {
@@ -298,10 +352,17 @@ export default function CurveEditor({
       if (points) begin(event, hit, keys);
       return;
     }
-    if (!points || x < GUTTER) return;
-    const added = points.add(keys, clamp(Math.round(shown.time(x)), from, to));
-    begin(event, { index: added.index, side: null }, added.keys);
-    onChange(added.keys, added.index);
+    if (points && onCurve(x, y)) {
+      const added = points.add(keys, clamp(Math.round(shown.time(x)), from, to));
+      begin(event, { index: added.index, side: null }, added.keys);
+      onChange(added.keys, added.index, true);
+      return;
+    }
+    if (!seek || x < GUTTER) return;
+    svgRef.current?.setPointerCapture(event.pointerId);
+    scrubbing.current = true;
+    holdSeekResume(true);
+    scrubTo(x);
   };
 
   const movedPoint = (current: Drag, x: number, y: number, free: boolean) => {
@@ -346,11 +407,25 @@ export default function CurveEditor({
   };
 
   const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (scrubbing.current) {
+      scrubTo(local(event).x);
+      return;
+    }
     const current = drag.current;
     if (!current) {
       const { x, y } = local(event);
       const hit = hitAt(x, y);
-      event.currentTarget.style.cursor = hit ? (hit.side ? 'move' : points ? 'grab' : 'pointer') : '';
+      event.currentTarget.style.cursor = hit
+        ? hit.side
+          ? 'move'
+          : points
+            ? 'grab'
+            : 'pointer'
+        : points && onCurve(x, y)
+          ? 'copy'
+          : onPlayhead(x)
+            ? 'ew-resize'
+            : '';
       return;
     }
     const { x, y } = draggedPoint(current, local(event), event.shiftKey);
@@ -364,10 +439,15 @@ export default function CurveEditor({
         ? moved
         : moved.map((key) => ({ ...key, time: Math.round(from + (key.time - current.from) * ratio) })),
       current.target.index,
+      true,
     );
   };
 
   const handlePointerUp = () => {
+    if (scrubbing.current) {
+      scrubbing.current = false;
+      holdSeekResume(false);
+    }
     drag.current = null;
     setActive(null);
   };
@@ -388,15 +468,16 @@ export default function CurveEditor({
   };
 
   const handleDoubleClick = (event: ReactMouseEvent<SVGSVGElement>) => {
-    const index = pointAt(event);
-    if (index !== null) points?.remove(index);
+    const { x, y } = local(event);
+    const hit = hitAt(x, y);
+    if (hit?.side) {
+      const next = withoutHandle(keys, hit.index, hit.side);
+      if (next.some((key, at) => key !== keys[at])) onChange(next, hit.index, false);
+    } else if (hit) points?.remove(hit.index);
   };
 
-  const path = sampleTimes(keys, from, to)
-    .map(
-      (time, index) =>
-        `${index === 0 ? 'M' : 'L'}${shown.x(time).toFixed(1)},${shown.y(valueAt(value, time)).toFixed(1)}`,
-    )
+  const path = line
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x.toFixed(1)},${point.y.toFixed(1)}`)
     .join(' ');
   const labelled = active && !active.target.side ? active.target.index : selected;
   const label = labelled !== null ? keys[labelled] : undefined;
@@ -407,10 +488,7 @@ export default function CurveEditor({
         <svg
           ref={svgRef}
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          className={clsx(
-            'relative block w-full h-auto touch-none select-none overflow-visible',
-            points ? 'cursor-crosshair' : 'cursor-default',
-          )}
+          className="relative block w-full h-auto touch-none select-none overflow-visible cursor-default"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}

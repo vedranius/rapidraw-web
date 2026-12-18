@@ -43,20 +43,19 @@ const thumbs = readFileSync('src-tauri/src/library/thumbnails.rs', 'utf8');
 const ex = readFileSync('src-tauri/src/metadata/exif_processing.rs', 'utf8');
 const renderCmds = readFileSync('src-tauri/src/render/commands.rs', 'utf8');
 const settings = readFileSync('src-tauri/src/app/settings.rs', 'utf8');
-const ui = readFileSync('src/hooks/useThumbnails.ts', 'utf8');
-const nav = readFileSync('src/hooks/useAppNavigation.ts', 'utf8');
+const ui = readFileSync('src/utils/thumbnails.ts', 'utf8');
 const slider = readFileSync('src/components/ui/Slider.tsx', 'utf8');
 const checks = {
   // rrweb/relay/thumbs.mjs takes over the UI's thumbnail requests and tells light (embedded preview) from heavy ones
   'rrweb/relay/thumbs.mjs': [
-    ['the UI asks for thumbnails with update_thumbnail_queue({ paths })', ui.includes("invoke('update_thumbnail_queue', { paths: pathsToSend })")],
+    ['the UI asks for thumbnails with update_thumbnail_queue({ paths })', ui.includes("invoke('update_thumbnail_queue', { paths })")],
     ['get_supported_file_types returns { raw: [extensions] }', /"raw": raw_extensions/.test(listing)],
     ['unedited RAWs use the embedded preview unless always_decode_raw_thumbnails', /if is_raw\s*&& preloaded_image\.is_none\(\)\s*&& !always_decode_raw\s*&& untouched\(\)/.test(thumbs)
       && settings.includes('pub always_decode_raw_thumbnails: Option<bool>')],
   ],
   // rrweb/relay/exif.mjs lets RapidRAW parse the embedded JPEG's EXIF header saved as a temporary .raf
   'rrweb/relay/exif.mjs': [
-    ['the UI reads EXIF with read_exif_for_paths({ paths })', /invoke\(Invokes\.ReadExifForPaths,\s*\{\s*paths:\s*chunk\s*,?\s*\}\)/.test(nav)],
+    ['the UI reads EXIF with read_exif_for_paths({ paths })', /Invokes\.ReadExifForPaths,\s*\{\s*paths:/.test(ui)],
     ['EXIF of a RAW: kamadak-exif (extract_metadata) first, then rawler', /if is_raw_file\(path\)\s*&& let Some\(map\) = extract_metadata\(file_bytes\)/.test(ex)
       && /if !map\.is_empty\(\) \{(?:(?!\n    \}\n)[\s\S]){0,600}?return Some\(map\);\s*\}\s*let metadata = read_raw_metadata\(file_bytes\)\?;/.test(ex)],
   ],

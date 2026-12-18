@@ -1,3 +1,4 @@
+/* eslint-disable i18next/no-literal-string -- rapidraw-web panel, English only for now */
 import { ChangeEvent, useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Copy, Download, Eye, EyeOff, GitBranch, Loader2, Plug, Trash2 } from 'lucide-react';

@@ -8,10 +8,20 @@ import { ImmichMediaRef, immichMediaRefs } from '../../../utils/immichApi';
 import { SupportedTypes } from '../../../types/library';
 import { MediaKind, MediaRef, TimeRange, TimelineItem, VideoProject } from '../../../types/video';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { editProject, ensureMedia, getVideo, openProjectMedia, useVideoStore } from '../../../store/useVideoStore';
+import {
+  editProject,
+  ensureMedia,
+  folderOf,
+  getVideo,
+  joinPath,
+  openProjectMedia,
+  selectItems,
+  useVideoStore,
+} from '../../../store/useVideoStore';
 import { patchMedia, setMediaRangeEdge } from '../../../utils/video/edit';
 import { allItems, allTimelines, fileName } from '../../../utils/video/model';
 import { secondsToTicks, snapTicks } from '../../../utils/video/time';
+import { leavePool } from './poolView';
 
 const KIND_TYPES: Record<MediaKind, Array<keyof SupportedTypes>> = {
   video: ['video'],
@@ -22,19 +32,29 @@ const KIND_TYPES: Record<MediaKind, Array<keyof SupportedTypes>> = {
 
 export const mediaName = (media: MediaRef) => media.name ?? fileName(media.path);
 
-const searchableTag = (tag: string) => (tag.startsWith('color:') ? '' : tag.replace(/^user:/, '').toLowerCase());
+export const matchesQuery = (media: MediaRef, query: string, keywords?: Array<Array<string>> | null) =>
+  !query ||
+  mediaName(media).toLowerCase().includes(query) ||
+  !!keywords?.some((path) => path.some((segment) => segment.toLowerCase().includes(query)));
 
-export const matchesQuery = (media: MediaRef, query: string, tags?: Array<string> | null) =>
-  !query || mediaName(media).toLowerCase().includes(query) || !!tags?.some((tag) => searchableTag(tag).includes(query));
+export const timelineUses = (project: VideoProject, ids: Array<string>) => {
+  const wanted = new Set(ids);
+  return allItems(project)
+    .filter((item) => 'media' in item && wanted.has(item.media))
+    .sort((a, b) => a.start - b.start);
+};
 
-export const firstUses = (project: VideoProject) => {
-  const uses = new Map<string, TimelineItem>();
-  for (const item of allItems(project)) {
-    if (!('media' in item)) continue;
-    const current = uses.get(item.media);
-    if (!current || item.start < current.start) uses.set(item.media, item);
-  }
-  return uses;
+export const revealInTimeline = (ids: Array<string>) => {
+  const { project, playhead, selection } = getVideo();
+  if (!project) return;
+  const uses = timelineUses(project, ids);
+  const current = uses.findLastIndex((item) => selection.includes(item.id));
+  const ahead = uses.findIndex((item) => item.start >= playhead);
+  const from = current >= 0 ? current + 1 : Math.max(ahead, 0);
+  const next = [...uses.slice(from), ...uses.slice(0, from)].find((item) => !selection.includes(item.id)) ?? uses[0];
+  if (!next) return;
+  leavePool();
+  selectItems([next.id]);
 };
 
 const usedMedia = new WeakMap<VideoProject, ReadonlySet<string>>();
@@ -52,13 +72,22 @@ export const usedMediaIds = (project: VideoProject): ReadonlySet<string> => {
   return used;
 };
 
-export const isMediaUsed = (project: VideoProject, id: string) => usedMediaIds(project).has(id);
-
-export const removeMedia = (project: VideoProject, id: string): VideoProject => ({
+const removeMedia = (project: VideoProject, id: string): VideoProject => ({
   ...project,
   media: project.media.filter((media) => media.id !== id),
   sequences: Object.fromEntries(Object.entries(project.sequences ?? {}).filter(([key]) => key !== id)),
 });
+
+export const unusedMedia = (project: VideoProject, ids: Array<string>) => {
+  const used = usedMediaIds(project);
+  return ids.filter((id) => !used.has(id) && project.media.some((media) => media.id === id));
+};
+
+export const removeUnusedMedia = (ids: Array<string>) => {
+  const project = getVideo().project;
+  const removable = project ? unusedMedia(project, ids) : [];
+  if (removable.length > 0) editProject((next) => removable.reduce(removeMedia, next));
+};
 
 const relinkMedia = (project: VideoProject, id: string, path: string, immich?: ImmichMediaRef): VideoProject => {
   const existing = project.media.find((media) => media.path === path && media.id !== id);
@@ -70,6 +99,40 @@ const relinkMedia = (project: VideoProject, id: string, path: string, immich?: I
     videoTracks: project.videoTracks.map((track) => ({ ...track, items: track.items.map(remap) })),
     audioTracks: project.audioTracks.map((track) => ({ ...track, items: track.items.map(remap) })),
   };
+};
+
+const pathParts = (path: string) => path.split(/[\\/]/);
+
+const movedRoots = (from: string, to: string) => {
+  const old = pathParts(from);
+  const moved = pathParts(to);
+  let shared = 1;
+  while (shared < Math.min(old.length, moved.length) - 1 && old.at(-1 - shared) === moved.at(-1 - shared)) shared += 1;
+  return [old.slice(0, -shared), moved.slice(0, -shared)] as const;
+};
+
+const findMovedMedia = async (located: MediaRef, to: string) => {
+  const { project, offline } = getVideo();
+  const media = project?.media ?? [];
+  const missing = media.filter((entry) => entry.id !== located.id && !entry.immich && offline[entry.path]);
+  if (missing.length === 0) return [];
+  const [oldRoot, newRoot] = movedRoots(located.path, to);
+  const separator = to.includes('\\') ? '\\' : '/';
+  const candidates = missing.map((entry) => {
+    const parts = pathParts(entry.path);
+    return parts.length > oldRoot.length && oldRoot.every((part, index) => parts[index] === part)
+      ? { id: entry.id, path: [...newRoot, ...parts.slice(oldRoot.length)].join(separator), layout: true }
+      : { id: entry.id, path: joinPath(folderOf(to), parts[parts.length - 1]), layout: false };
+  });
+  const existing = new Set(
+    await invoke<Array<string>>(Invokes.VideoExistingFiles, { paths: candidates.map(({ path }) => path) }),
+  );
+  const taken = new Set([to, ...media.map((entry) => entry.path)]);
+  const claims = new Map<string, number>();
+  candidates.forEach(({ path }) => claims.set(path, (claims.get(path) ?? 0) + 1));
+  return candidates.filter(
+    ({ path, layout }) => existing.has(path) && !taken.has(path) && (layout || claims.get(path) === 1),
+  );
 };
 
 export const locateMedia = async (media: MediaRef) => {
@@ -90,8 +153,13 @@ export const locateMedia = async (media: MediaRef) => {
   if (typeof selected !== 'string') return;
   const known = await ensureMedia([selected], true);
   if (!known[selected] || selected === media.path) return;
-  const [immich] = await immichMediaRefs([selected]).catch(() => []);
-  editProject((project) => relinkMedia(project, media.id, selected, immich ?? undefined));
+  const moved = await findMovedMedia(media, selected);
+  const found = await ensureMedia(moved.map(({ path }) => path));
+  const links = [{ id: media.id, path: selected }, ...moved.filter(({ path }) => found[path])];
+  const immich = await immichMediaRefs(links.map(({ path }) => path)).catch(() => []);
+  editProject((project) =>
+    links.reduce((next, { id, path }, index) => relinkMedia(next, id, path, immich[index] ?? undefined), project),
+  );
 };
 
 export const revealPath = (path: string) =>

@@ -9,6 +9,7 @@ import { Status } from '../types/export';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
+import { showCullingResults } from '../store/useReviewStore';
 import { useUIStore } from '../store/useUIStore';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { calculateCenteredCrop } from '../utils/cropUtils';
@@ -230,12 +231,6 @@ function ratioToNumber(ratio: string | undefined): number | null {
   const height = Number(match[2]);
   if (!width || !height) return null;
   return width / height;
-}
-
-async function readSelectedPathOrThrow(): Promise<string> {
-  const selected = useEditorStore.getState().selectedImage;
-  if (!selected) throw new Error('Open a photo in the editor first.');
-  return selected.path;
 }
 
 async function snapshotPaths(paths: string[]) {
@@ -866,12 +861,14 @@ export async function executeAgentStep(
       const paths = pathsFrom(params, hooks);
       const tags = Array.isArray(params.tags) ? params.tags.map(String) : [];
       const remove = Array.isArray(params.remove) ? params.remove.map(String) : [];
-      for (const tag of tags) {
-        await invoke(Invokes.AddTagForPaths, { paths, tag });
-      }
-      for (const tag of remove) {
-        await invoke(Invokes.RemoveTagForPaths, { paths, tag });
-      }
+      // Keywords are hierarchical; "Concert > Rock" is a keyword path, a plain word a top-level keyword.
+      const keyword = (tag: string) =>
+        tag
+          .split('>')
+          .map((part) => part.trim())
+          .filter(Boolean);
+      if (tags.length) await invoke(Invokes.AddKeywordsForPaths, { paths, keywords: tags.map(keyword) });
+      if (remove.length) await invoke(Invokes.RemoveKeywordsForPaths, { paths, keywords: remove.map(keyword) });
       await hooks.refreshLibrary();
       return {
         tool,
@@ -884,7 +881,7 @@ export async function executeAgentStep(
       const paths = pathsFrom(params, hooks);
       const fields = (params.fields ?? {}) as Record<string, string>;
       if (!isObject(fields) || Object.keys(fields).length === 0) throw new Error('Provide at least one EXIF field.');
-      await invoke(Invokes.UpdateExifFields, { paths, updates: fields });
+      await invoke('update_exif_fields', { paths, updates: fields });
       await hooks.refreshLibrary();
       return {
         tool,
@@ -895,32 +892,29 @@ export async function executeAgentStep(
 
     case 'library.cull': {
       const paths = pathsFrom(params, hooks);
-      const suggestions = await invoke(Invokes.CullImages, {
+      const sensitivity = (value: unknown) =>
+        value === 'low' || value === 'high' || value === 'medium' ? value : 'medium';
+      const suggestions = (await invoke(Invokes.CullImages, {
         paths,
+        protectedPaths: [],
         settings: {
           groupSimilar: true,
-          similarityThreshold: Number(params.similarityThreshold ?? 28),
+          similarity: sensitivity(params.similarity),
           filterBlurry: true,
-          blurThreshold: Number(params.blurThreshold ?? params.minSharpness ?? 100),
+          blur: sensitivity(params.blur),
+          detectClosedEyes: params.detectClosedEyes !== false,
         },
-      });
-      const groups = (suggestions as { similarGroups?: unknown[] })?.similarGroups?.length || 0;
-      const blurry = (suggestions as { blurryImages?: unknown[] })?.blurryImages?.length || 0;
-      // Show the same rich review dialog the manual culling workflow uses.
+      })) as CullingSuggestions;
+      const groups = suggestions?.similarGroups?.length || 0;
+      const blurry = suggestions?.blurryImages?.length || 0;
+      const closed = suggestions?.closedEyes?.length || 0;
+      // Show the same review the manual culling workflow uses.
       // The agent does not apply rejects on its own; the photographer decides.
-      useUIStore.getState().setUI({
-        cullingModalState: {
-          isOpen: true,
-          suggestions: suggestions as CullingSuggestions,
-          progress: null,
-          error: null,
-          pathsToCull: paths,
-        },
-      });
+      showCullingResults(suggestions, new Set());
       return {
         tool,
         ok: true,
-        message: `Culling analysed ${paths.length} photo(s): ${groups} similar group(s), ${blurry} soft frame(s). Review the suggestions in the culling dialog.`,
+        message: `Culling analysed ${paths.length} photo(s): ${groups} similar group(s), ${blurry} soft frame(s), ${closed} with closed eyes. Review the suggestions in the culling review.`,
         data: suggestions,
       };
     }
@@ -968,7 +962,7 @@ export async function executeAgentStep(
           await invoke(Invokes.CreateFolder, { path: outputFolder });
         } catch (error) {
           if (!String(error).toLowerCase().includes('already exists')) {
-            throw new Error(`Could not create export folder ${outputFolder}: ${String(error)}`);
+            throw new Error(`Could not create export folder ${outputFolder}: ${String(error)}`, { cause: error });
           }
         }
       }

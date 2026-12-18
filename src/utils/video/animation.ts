@@ -3,6 +3,7 @@ import { Animated, Ease, Handle, Keyframe, Ticks } from '../../types/video';
 export type EasePreset = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'hold';
 export type EaseChoice = EasePreset | 'custom';
 export type HandleSide = 'in' | 'out';
+export type Easing = 'hold' | [Handle, Handle];
 
 export const EASE_PRESETS: Array<EasePreset> = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'hold'];
 
@@ -102,14 +103,17 @@ export const easeOfKey = (keys: Array<Keyframe>, index: number): EaseChoice => {
   );
 };
 
+export const easingOf = (keys: Array<Keyframe>, index: number): Easing =>
+  keys[index].ease === 'hold' ? 'hold' : keyHandles(keys, index);
+
 const withoutHandles = ({ in: _in, out: _out, ...key }: Keyframe): Keyframe => key;
 
-export const withEase = (keys: Array<Keyframe>, index: number, preset: EasePreset): Array<Keyframe> =>
+export const withEasing = (keys: Array<Keyframe>, index: number, easing: Easing): Array<Keyframe> =>
   keys.map((key, at) => {
     if (at !== index) return key;
-    if (preset === 'hold') return { ...withoutHandles(key), ease: 'hold', ...(key.in ? { in: key.in } : {}) };
+    if (easing === 'hold') return { ...withoutHandles(key), ease: 'hold', ...(key.in ? { in: key.in } : {}) };
     const ease = key.ease === 'hold' ? 'ease' : key.ease;
-    const [incoming, outgoing] = PRESET_HANDLES[preset];
+    const [incoming, outgoing] = easing;
     return {
       ...withoutHandles(key),
       ease,
@@ -117,6 +121,9 @@ export const withEase = (keys: Array<Keyframe>, index: number, preset: EasePrese
       ...(near(outgoing, sideOf(ease)) ? {} : { out: outgoing }),
     };
   });
+
+export const withEase = (keys: Array<Keyframe>, index: number, preset: EasePreset): Array<Keyframe> =>
+  withEasing(keys, index, preset === 'hold' ? 'hold' : PRESET_HANDLES[preset]);
 
 export const withEaseOf = (keys: Array<Keyframe>, source: Array<Keyframe>, tolerance: Ticks): Array<Keyframe> =>
   keys.map((key) => {
@@ -134,6 +141,13 @@ const rounded = (value: number) => Math.round(value * HANDLE_PRECISION) / HANDLE
 
 export const withHandle = (keys: Array<Keyframe>, index: number, side: HandleSide, [x, y]: Handle) =>
   keys.map((key, at) => (at === index ? { ...key, [side]: [rounded(clampUnit(x)), rounded(y)] } : key));
+
+export const withoutHandle = (keys: Array<Keyframe>, index: number, side: HandleSide) =>
+  keys.map((key, at) => {
+    if (at !== index || !key[side]) return key;
+    const { [side]: _removed, ...rest } = key;
+    return rest;
+  });
 
 export const easeAt = (value: Animated, time: Ticks, tolerance: Ticks): EaseChoice | null => {
   const index = keyIndexAt(value, time, tolerance);
@@ -194,6 +208,11 @@ export const toggleKeyAt = (value: Animated, time: Ticks, tolerance: Ticks): Ani
         value: valueAt(value, time),
         keys: sortKeys([...(value.keys ?? []), { time, value: valueAt(value, time), ease: 'ease' }]),
       };
+
+export const toggleKeysAt = (values: Array<Animated>, time: Ticks, tolerance: Ticks) => {
+  const onKey = values.some((value) => keyAt(value, time, tolerance));
+  return values.map((value) => (onKey ? removeKeyAt(value, time, tolerance) : toggleKeyAt(value, time, tolerance)));
+};
 
 export const scaleKeys = (value: Animated, ratio: number): Animated =>
   isAnimated(value) && ratio !== 1

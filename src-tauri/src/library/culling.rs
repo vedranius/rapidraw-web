@@ -1,31 +1,77 @@
-use crate::app::settings::load_settings;
-use crate::library::sidecars::parse_virtual_path;
-use crate::metadata::sidecar::load_sidecar;
-use image::{GenericImageView, GrayImage, imageops};
-use image_hasher::{HashAlg, HasherConfig};
-use rayon::prelude::*;
-
-const MAX_CULLING_THREADS: usize = 4;
+use crate::ai::commands::detect_faces;
+use crate::ai::models::{AiMaskModel, AiModels, get_or_init_ai_models};
+use crate::app::settings::{AppSettings, load_settings};
+use crate::app::state::{AiTaskGuard, AiTaskToken, AppState};
+use crate::decode::formats::is_raw_file;
+use crate::decode::image_loader;
+use crate::library::file_ops::{is_cloud_placeholder, read_file_mapped};
+use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
+use crate::library::thumbnails::{render_unedited, try_load_embedded_raw_preview};
+use crate::masks::face::FittedFace;
+use crate::metadata::exif_processing::try_get_exif_creation_date;
+use crate::render::image_processing::{
+    apply_working_display_to_srgb, downscale_f32_image_if_needed,
+};
+use chrono::{DateTime, Utc};
+use image::{DynamicImage, GrayImage};
+use image_hasher::{HashAlg, Hasher, HasherConfig, ImageHash};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::{AppHandle, Emitter};
 
-use crate::decode::image_loader;
+const CULL_TASK_ID: &str = "culling";
+const ANALYSIS_DIM: u32 = 720;
+const FACE_DIM: u32 = 2048;
+const FOCUS_TILE: u32 = 48;
+const FOCUS_PEAK_SHARE: usize = 10;
+const BURST_GAP_SECONDS: i64 = 30;
+const MIN_FACE_SHARE: f32 = 0.04;
+const MAIN_FACE_SHARE: f32 = 0.4;
+const EYES_CLOSED_RATIO: f32 = 0.16;
+const EYES_CLOSED_PENALTY: f64 = 0.5;
+const WEIGHT_FOCUS: f64 = 0.40;
+const WEIGHT_SUBJECT: f64 = 0.35;
+const WEIGHT_EXPOSURE: f64 = 0.25;
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum Sensitivity {
+    Low,
+    Medium,
+    High,
+}
+
+impl Sensitivity {
+    fn similarity_distance(self) -> u32 {
+        match self {
+            Sensitivity::Low => 18,
+            Sensitivity::Medium => 28,
+            Sensitivity::High => 38,
+        }
+    }
+
+    fn blur_focus(self) -> f64 {
+        match self {
+            Sensitivity::Low => 350.0,
+            Sensitivity::Medium => 850.0,
+            Sensitivity::High => 1150.0,
+        }
+    }
+}
+
+#[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct CullingSettings {
-    pub similarity_threshold: u32,
-    pub blur_threshold: f64,
     pub group_similar: bool,
+    pub similarity: Sensitivity,
     pub filter_blurry: bool,
-    /// Also return the scores of every analysed photo (MCP ranking), not only the suggestions
+    pub blur: Sensitivity,
+    pub detect_closed_eyes: bool,
+    /// rapidraw-web: also return the scores of every analysed photo (MCP ranking), not only the suggestions
     #[serde(default)]
     pub include_scores: bool,
-    /// Measure sharpness on the full RAW decode instead of the camera's embedded preview (slower)
-    #[serde(default)]
-    pub full_decode: bool,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -33,38 +79,21 @@ pub struct CullingSettings {
 pub struct ImageAnalysisResult {
     pub path: String,
     pub quality_score: f64,
-    pub ai_score: f64,
-    pub semantic_score: f64,
-    pub tags: Vec<String>,
-    pub sharpness_metric: f64,
-    pub center_focus_metric: f64,
-    pub exposure_metric: f64,
-    pub color_metric: f64,
-    pub luma_mean: f64,
-    pub luma_median: f64,
-    pub shadow_clip: f64,
-    pub highlight_clip: f64,
-    pub saturation: f64,
-    pub colorfulness: f64,
-    pub iso: Option<u32>,
-    pub width: u32,
-    pub height: u32,
-}
-
-#[derive(Serialize, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct CullGroup {
-    pub representative: ImageAnalysisResult,
-    pub duplicates: Vec<ImageAnalysisResult>,
+    pub sharpness: f64,
+    pub exposure: f64,
+    pub eyes_closed: bool,
+    #[serde(skip)]
+    focus: f64,
 }
 
 #[derive(Serialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CullingSuggestions {
-    pub similar_groups: Vec<CullGroup>,
+    pub similar_groups: Vec<Vec<ImageAnalysisResult>>,
     pub blurry_images: Vec<ImageAnalysisResult>,
+    pub closed_eyes: Vec<ImageAnalysisResult>,
     pub failed_paths: Vec<String>,
-    /// Every analysed photo, only with `include_scores`
+    /// rapidraw-web: every analysed photo, when `include_scores` was asked for
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scores: Vec<ImageAnalysisResult>,
 }
@@ -73,797 +102,359 @@ pub struct CullingSuggestions {
 struct CullingProgress {
     current: usize,
     total: usize,
-    stage: String,
+    stage: &'static str,
 }
 
-struct ImageAnalysisData {
-    hash: image_hasher::ImageHash,
+struct Analysis {
+    hash: ImageHash,
+    source: PathBuf,
+    captured: Option<DateTime<Utc>>,
     result: ImageAnalysisResult,
 }
 
-const ANALYSIS_DIM: u32 = 720; // FIXME: How should we calculate good focus if it's downscaled?!?
-/// Smallest embedded preview (long edge) that sharpness is measured on instead of the RAW
-const MIN_PREVIEW_EDGE: u32 = 1280;
-/// Size the camera preview is reduced to for exposure/colour statistics and the duplicate hash
-const STATS_DIM: u32 = 1024;
-/// Laplacian variance of the linearised embedded preview is ~1.2–1.7× that of the
-/// fast RAW decode at the same 720 px size (Canon 5D II / 40D sRAW / M-series,
-/// Nikon D3S/D4; median 1.46); scaled back so `blur_threshold` keeps its meaning.
-const PREVIEW_SHARPNESS_SCALE: f64 = 0.68;
-
-const WEIGHT_SHARPNESS: f64 = 0.35;
-const WEIGHT_CENTER_FOCUS: f64 = 0.30;
-const WEIGHT_EXPOSURE: f64 = 0.25;
-const WEIGHT_COLOR: f64 = 0.10;
-
-// How much the AI/CLIP semantic score (from the `.rrdata` sidecar tags that the
-// background indexer already wrote) contributes to the final `ai_score`, versus
-// the classical quality score. When an image has no meaningful tags, `ai_score`
-// falls back to the pure quality score so nothing is distorted.
-const WEIGHT_AI_SEMANTIC: f64 = 0.40;
-const SEMANTIC_NEUTRAL: f64 = 0.5;
-// Summed tag signal is squashed with `tanh(sum / SEMANTIC_SQUASH_SCALE)`. A plain
-// clamped sum saturates at 1.0 as soon as a frame has a handful of strong concert
-// tags, which makes every good frame read `1.00` and destroys the ranking inside a
-// burst. `tanh` compresses the top end without ever quite reaching 1.0.
-const SEMANTIC_SQUASH_SCALE: f64 = 0.5;
-
-/// How many of the image's sidecar tags to surface to the UI per image.
-const MAX_REPORTED_TAGS: usize = 8;
-
-/// Per-tag contribution to the semantic score. Positive tags are things a
-/// photographer would consider "this is a keeper" for event/music work; the
-/// negative ones are visual defects. Returns `0.0` for tags we don't care about
-/// (e.g. plain color tags), so the caller can tell "no signal" from "neutral".
-fn tag_semantic_delta(tag: &str) -> f64 {
-    match tag.trim().to_ascii_lowercase().as_str() {
-        // Scene: clearly a live-music/event frame.
-        "concert" | "live music" | "live concert" | "music" | "festival" | "performance"
-        | "gig" | "stage" | "rock concert" | "metal concert" | "acoustic concert"
-        | "open air concert" | "arena concert" | "club concert" | "stadium concert"
-        | "rehearsal" | "encore" => 0.14,
-        // The subject: a performer in frame.
-        "musician" | "band" | "rock band" | "guitarist" | "singer" | "vocalist" | "drummer"
-        | "bassist" | "performer" | "dj" => 0.12,
-        // Instruments / gear: strong signal of the music subject.
-        "guitar" | "electric guitar" | "bass guitar" | "acoustic guitar" | "drums" | "piano"
-        | "violin" | "saxophone" | "trumpet" | "keyboard" | "microphone" | "microphone stand"
-        | "in-ear monitor" | "monitor speaker" | "soundboard" | "mixing console" | "turntable" => {
-            0.09
-        }
-        // Staging / crowd.
-        "crowd" | "audience" | "festival crowd" | "stage lighting" | "stage lights"
-        | "spotlight" | "laser lights" | "light show" | "smoke machine" | "haze"
-        | "pyrotechnics" | "confetti" | "mosh pit" | "crowd surfing" => 0.07,
-        // A person is present (portrait-ish candidates).
-        "portrait" | "face" | "person" | "people" | "man" | "woman" | "smile" | "group"
-        | "candid" | "headbanging" => 0.06,
-        // Mood / energy that reads well.
-        "dramatic" | "intense" | "epic" | "powerful" | "energetic" | "majestic" | "mysterious" => {
-            0.06
-        }
-        "neon" | "vibrant" | "colorful" | "backlighting" | "low-key" | "silhouette"
-        | "high-key" | "bokeh" => 0.04,
-        // Composition and craft signals. CLIP is softer on these abstractions,
-        // so they only nudge the score.
-        "rule of thirds" | "leading lines" | "framing" | "symmetry" | "composition"
-        | "reflection" | "depth of field" | "minimalist" | "wide angle" | "telephoto" => 0.05,
-        // Flattering light.
-        "golden hour" | "sunset" | "sunrise" | "soft light" | "natural light" | "blue hour"
-        | "dawn" | "dusk" => 0.04,
-        // Visible defects.
-        "motion blur" | "blurry" | "blur" | "out of focus" | "noise" | "underexposed"
-        | "overexposed" | "empty" => -0.14,
-        _ => 0.0,
-    }
-}
-
-/// Computes the semantic score in `0.0..=1.0` from an image's tags and returns
-/// it together with the subset of tags that actually carried signal (used for
-/// the UI and to pick the best frame inside a burst).
-fn calculate_semantic_score(tags: &[String]) -> (f64, Vec<String>) {
-    let mut raw = 0.0;
-    let mut meaningful: Vec<String> = Vec::new();
-
-    for tag in tags {
-        let delta = tag_semantic_delta(tag);
-        if delta != 0.0 {
-            raw += delta;
-            meaningful.push(tag.clone());
-        }
-    }
-
-    let score = (SEMANTIC_NEUTRAL
-        + (1.0 - SEMANTIC_NEUTRAL) * (raw / SEMANTIC_SQUASH_SCALE).tanh())
-    .clamp(0.0, 1.0);
-
-    (score, meaningful)
-}
-
-/// Blends the classical quality score with the semantic score. When there are no
-/// meaningful tags the semantic layer is skipped entirely (`ai_score == quality`).
-fn combine_ai_score(quality_score: f64, semantic_score: f64, has_semantic_signal: bool) -> f64 {
-    if has_semantic_signal {
-        (quality_score * (1.0 - WEIGHT_AI_SEMANTIC) + semantic_score * WEIGHT_AI_SEMANTIC)
-            .clamp(0.0, 1.0)
-    } else {
-        quality_score.clamp(0.0, 1.0)
-    }
-}
-
-fn calculate_laplacian_variance(image: &GrayImage) -> f64 {
-    let (width, height) = image.dimensions();
+fn laplacian_variance(image: &GrayImage, x0: u32, y0: u32, width: u32, height: u32) -> f64 {
     if width < 3 || height < 3 {
         return 0.0;
     }
-
-    let mut laplacian_values = Vec::with_capacity(((width - 2) * (height - 2)) as usize);
-    let mut sum = 0.0;
-
-    for y in 1..height - 1 {
-        for x in 1..width - 1 {
-            let p_center = image.get_pixel(x, y)[0] as i32;
-            let p_north = image.get_pixel(x, y - 1)[0] as i32;
-            let p_south = image.get_pixel(x, y + 1)[0] as i32;
-            let p_west = image.get_pixel(x - 1, y)[0] as i32;
-            let p_east = image.get_pixel(x + 1, y)[0] as i32;
-            let conv_val = (p_north + p_south + p_west + p_east - 4 * p_center) as f64;
-            laplacian_values.push(conv_val);
-            sum += conv_val;
+    let stride = image.width() as usize;
+    let pixels = image.as_raw();
+    let (mut sum, mut sum_sq) = (0i64, 0i64);
+    for y in (y0 + 1) as usize..(y0 + height - 1) as usize {
+        let row = y * stride;
+        for i in row + x0 as usize + 1..row + (x0 + width) as usize - 1 {
+            let value = pixels[i - stride] as i64
+                + pixels[i + stride] as i64
+                + pixels[i - 1] as i64
+                + pixels[i + 1] as i64
+                - 4 * pixels[i] as i64;
+            sum += value;
+            sum_sq += value * value;
         }
     }
+    let count = ((width - 2) * (height - 2)) as f64;
+    let mean = sum as f64 / count;
+    sum_sq as f64 / count - mean * mean
+}
 
-    if laplacian_values.is_empty() {
+fn peak_focus(image: &GrayImage) -> f64 {
+    let (width, height) = image.dimensions();
+    let tile = FOCUS_TILE.min(width).min(height).max(1);
+    let mut tiles: Vec<f64> = (0..height / tile)
+        .flat_map(|ty| {
+            (0..width / tile)
+                .map(move |tx| laplacian_variance(image, tx * tile, ty * tile, tile, tile))
+        })
+        .collect();
+    if tiles.is_empty() {
         return 0.0;
     }
-    let mean = sum / laplacian_values.len() as f64;
+    tiles.sort_by(|a, b| b.total_cmp(a));
+    let peak = (tiles.len() / FOCUS_PEAK_SHARE).max(1);
+    tiles[..peak].iter().sum::<f64>() / peak as f64
+}
 
-    laplacian_values
+fn exposure_metric(image: &GrayImage) -> f64 {
+    let pixels = image.as_raw();
+    if pixels.is_empty() {
+        return 0.0;
+    }
+    let clipped = pixels.iter().filter(|p| !(5..250).contains(*p)).count();
+    (1.0 - clipped as f64 / pixels.len() as f64 * 5.0).max(0.0)
+}
+
+fn normalized_focus(variance: f64) -> f64 {
+    ((variance + 1.0).log10() / 3.5).min(1.0)
+}
+
+fn analysis_image(
+    path: &str,
+    settings: &AppSettings,
+    max_dim: u32,
+) -> Result<DynamicImage, String> {
+    let (source_path, _) = parse_virtual_path(path);
+    if is_cloud_placeholder(&source_path) {
+        return Err(format!("'{}' is stored in iCloud and not downloaded", path));
+    }
+    let fit = |image: DynamicImage| {
+        downscale_f32_image_if_needed(&image, max_dim, max_dim).unwrap_or(image)
+    };
+    let is_raw = is_raw_file(&source_path);
+    if is_raw && let Some(preview) = try_load_embedded_raw_preview(&source_path, ANALYSIS_DIM) {
+        return Ok(fit(preview));
+    }
+    let source = source_path.to_string_lossy();
+    let bytes = read_file_mapped(&source_path).map_err(|e| e.to_string())?;
+    if !is_raw {
+        return image_loader::load_display_image(&bytes, &source, None)
+            .map(fit)
+            .map_err(|e| e.to_string());
+    }
+    let image = image_loader::load_base_image_from_bytes(&bytes, &source, true, settings, None)
+        .map_err(|e| e.to_string())?;
+    let mut image = render_unedited(fit(image), &source, settings, true);
+    apply_working_display_to_srgb(&mut image, true);
+    Ok(image)
+}
+
+fn main_faces(faces: &[FittedFace], short_side: f32) -> Vec<&FittedFace> {
+    let largest = faces.iter().map(FittedFace::size).fold(0.0, f32::max);
+    faces
         .iter()
-        .map(|v| (v - mean).powi(2))
-        .sum::<f64>()
-        / laplacian_values.len() as f64
+        .filter(|face| {
+            face.size() >= MIN_FACE_SHARE * short_side && face.size() >= MAIN_FACE_SHARE * largest
+        })
+        .collect()
+}
+
+fn eye_focus(gray: &GrayImage, face: &FittedFace) -> f64 {
+    let (min, max) = face.eye_bounds();
+    let (width, height) = gray.dimensions();
+    let clamp = |v: f32, limit: u32| (v.max(0.0) as u32).min(limit);
+    let (x0, y0) = (clamp(min[0], width), clamp(min[1], height));
+    let (x1, y1) = (clamp(max[0], width), clamp(max[1], height));
+    laplacian_variance(gray, x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0))
 }
 
 fn analyze_image(
     path: &str,
-    hasher: &image_hasher::Hasher,
-    settings: &crate::app::settings::AppSettings,
-    full_decode: bool,
-) -> Result<ImageAnalysisData, String> {
-    let (source_path, _) = crate::library::sidecars::parse_virtual_path(path);
-    if crate::library::file_ops::is_cloud_placeholder(&source_path) {
-        return Err(format!("'{}' is stored in iCloud and not downloaded", path));
-    }
+    hasher: &Hasher,
+    settings: &AppSettings,
+    models: Option<&AiModels>,
+) -> Result<Analysis, String> {
+    let image = analysis_image(path, settings, models.map_or(ANALYSIS_DIM, |_| FACE_DIM))?;
+    let gray = downscale_f32_image_if_needed(&image, ANALYSIS_DIM, ANALYSIS_DIM)
+        .map_or_else(|| image.to_luma8(), |small| small.to_luma8());
+    let focus = peak_focus(&gray);
+    let exposure = exposure_metric(&gray);
 
-    let file_bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
-    let source_name = source_path.to_string_lossy();
-
-    // Brightness, clipping, saturation, colourfulness and cast are measured on
-    // the *display-referred* image, not the linear RAW base: the base is flat
-    // (median ~0.5, saturation ~0.04) and would make every frame look identical.
-    // The camera's embedded preview is already tone-mapped and, for non-RAW
-    // files, the decoded image is. This also keeps the numbers consistent with
-    // the 480 px thumbnails AI Style analyses.
-    let preview = crate::decode::image_loader::safe_embedded_preview_fallback(&file_bytes, path);
-
-    // Sharpness: a RAW with a large enough embedded preview is measured on that
-    // preview (linearised like the RAW base), which skips the full RAW decode
-    // and makes culling several times faster. The scale keeps the numbers on the
-    // full-decode scale, so the blur threshold means the same in both modes.
-    let fast = !full_decode
-        && crate::decode::formats::is_raw_file(&*source_name)
-        && preview
-            .as_ref()
-            .is_some_and(|p| p.width().max(p.height()) >= MIN_PREVIEW_EDGE);
-    let (thumbnail, width, height, sharpness_scale) = match (&preview, fast) {
-        (Some(p), true) => {
-            let small = crate::decode::image_loader::downscale_for_analysis(p, ANALYSIS_DIM);
-            let (w, h) = p.dimensions();
-            (
-                crate::decode::image_loader::linearize_embedded_preview(small),
-                w,
-                h,
-                PREVIEW_SHARPNESS_SCALE,
-            )
-        }
-        _ => {
-            let img = image_loader::load_base_image_from_bytes(
-                &file_bytes,
-                &source_name,
-                true,
-                settings,
-                None,
-            )
-            .map_err(|e| e.to_string())?;
-            let (w, h) = img.dimensions();
-            (
-                crate::decode::image_loader::downscale_for_analysis(&img, ANALYSIS_DIM),
-                w,
-                h,
-                1.0,
-            )
-        }
-    };
-    let gray_thumbnail = thumbnail.to_luma8();
-
-    let iso = crate::metadata::exif_processing::read_exif_data_from_bytes(path, &file_bytes)
-        .into_iter()
-        .find_map(|(key, value)| {
-            matches!(
-                key.as_str(),
-                "ISOSpeed" | "PhotographicSensitivity" | "ISOSpeedRatings"
-            )
-            .then(|| value.trim().parse::<u32>().ok())
-            .flatten()
-        });
-    // A 1024 px copy of the preview gives the same statistics and hash as the
-    // full-size one (AI Style measures 480 px thumbnails) at a fraction of the cost
-    let stats_image = match preview {
-        Some(p) => crate::decode::image_loader::downscale_for_analysis(&p, STATS_DIM),
-        None => thumbnail.clone(),
-    };
-    let stats = crate::photo_analysis::analyze_image(&stats_image, iso);
-    let exposure_metric = crate::photo_analysis::exposure_quality(&stats);
-    let color_metric = crate::photo_analysis::color_quality(&stats);
-
-    let sharpness_metric = calculate_laplacian_variance(&gray_thumbnail) * sharpness_scale;
-
-    let (thumb_w, thumb_h) = gray_thumbnail.dimensions();
-    let center_crop = imageops::crop_imm(
-        &gray_thumbnail,
-        thumb_w / 4,
-        thumb_h / 4,
-        thumb_w / 2,
-        thumb_h / 2,
-    )
-    .to_image();
-    let center_focus_metric = calculate_laplacian_variance(&center_crop) * sharpness_scale;
-
-    let normalized_sharpness = ((sharpness_metric + 1.0).log10() / 3.5).min(1.0);
-    let normalized_center_focus = ((center_focus_metric + 1.0).log10() / 3.5).min(1.0);
-
-    let quality_score = ((normalized_sharpness * WEIGHT_SHARPNESS)
-        + (normalized_center_focus * WEIGHT_CENTER_FOCUS)
-        + (exposure_metric * WEIGHT_EXPOSURE)
-        + (color_metric * WEIGHT_COLOR))
-        * (1.0 - crate::photo_analysis::noise_penalty(&stats));
-
-    // Semantic layer: reuse the CLIP tags that the background indexer already
-    // wrote into the `.rrdata` sidecar. No extra model inference happens during
-    // culling, so this stays as fast as the classical pass.
-    let (_, sidecar_path) = parse_virtual_path(path);
-    let tags = load_sidecar(&sidecar_path).tags.unwrap_or_default();
-    let (semantic_score, meaningful_tags) = calculate_semantic_score(&tags);
-    let has_semantic_signal = !meaningful_tags.is_empty();
-    let ai_score = combine_ai_score(quality_score, semantic_score, has_semantic_signal);
-
-    let source_tags = if has_semantic_signal {
-        &meaningful_tags
-    } else {
-        &tags
-    };
-    let reported_tags: Vec<String> = source_tags
+    let faces = models.map_or_else(Vec::new, |models| {
+        detect_faces(models, &image).unwrap_or_else(|e| {
+            log::warn!("Face detection failed for {}: {}", path, e);
+            Vec::new()
+        })
+    });
+    let main = main_faces(&faces, image.width().min(image.height()) as f32);
+    let eyes_closed = main
         .iter()
-        .take(MAX_REPORTED_TAGS)
-        .cloned()
-        .collect();
+        .any(|face| face.eye_openness() < EYES_CLOSED_RATIO);
+    let subject = if main.is_empty() {
+        normalized_focus(focus)
+    } else {
+        let face_gray = image.to_luma8();
+        main.iter()
+            .map(|face| normalized_focus(eye_focus(&face_gray, face)))
+            .fold(0.0, f64::max)
+    };
 
-    // The perceptual hash is used to group near-duplicate frames. Hashing the
-    // camera preview (display-referred) is far more stable than hashing the
-    // linear RAW base, whose shadows are almost black.
-    let hash = hasher.hash_image(&stats_image);
+    let quality_score = normalized_focus(focus) * WEIGHT_FOCUS
+        + subject * WEIGHT_SUBJECT
+        + exposure * WEIGHT_EXPOSURE
+        - if eyes_closed {
+            EYES_CLOSED_PENALTY
+        } else {
+            0.0
+        };
 
-    Ok(ImageAnalysisData {
-        hash,
+    let (source, _) = parse_virtual_path(path);
+    Ok(Analysis {
+        hash: hasher.hash_image(&gray),
+        captured: try_get_exif_creation_date(&source),
+        source,
         result: ImageAnalysisResult {
             path: path.to_string(),
             quality_score,
-            ai_score,
-            semantic_score,
-            tags: reported_tags,
-            sharpness_metric,
-            center_focus_metric,
-            exposure_metric,
-            color_metric,
-            luma_mean: stats.luma_mean,
-            luma_median: stats.luma_median,
-            shadow_clip: stats.shadow_clip,
-            highlight_clip: stats.highlight_clip,
-            saturation: stats.saturation,
-            colorfulness: stats.colorfulness,
-            iso: stats.iso,
-            width,
-            height,
+            sharpness: normalized_focus(focus) * 100.0,
+            exposure,
+            eyes_closed,
+            focus,
         },
     })
 }
 
-#[tauri::command]
-pub async fn cull_images(
-    paths: Vec<String>,
-    settings: CullingSettings,
-    app_handle: AppHandle,
-) -> Result<CullingSuggestions, String> {
-    if paths.is_empty() {
-        return Ok(CullingSuggestions::default());
+fn same_moment(a: &Analysis, b: &Analysis, distance: u32) -> bool {
+    let close_in_time = match (a.captured, b.captured) {
+        (Some(a), Some(b)) => (b - a).num_seconds().abs() <= BURST_GAP_SECONDS,
+        _ => true,
+    };
+    a.source != b.source && close_in_time && a.hash.dist(&b.hash) <= distance
+}
+
+fn similar_groups(analyses: &[Analysis], distance: u32) -> Vec<Vec<usize>> {
+    let mut order: Vec<usize> = (0..analyses.len()).collect();
+    order.sort_by(|&a, &b| {
+        (analyses[a].captured, &analyses[a].result.path)
+            .cmp(&(analyses[b].captured, &analyses[b].result.path))
+    });
+    let mut groups = Vec::new();
+    let mut group: Vec<usize> = Vec::new();
+    for index in order {
+        if let Some(&previous) = group.last()
+            && !same_moment(&analyses[previous], &analyses[index], distance)
+        {
+            if group.len() > 1 {
+                groups.push(std::mem::take(&mut group));
+            } else {
+                group.clear();
+            }
+        }
+        group.push(index);
     }
+    if group.len() > 1 {
+        groups.push(group);
+    }
+    groups
+}
 
+fn cull(
+    paths: Vec<String>,
+    protected: HashSet<String>,
+    settings: CullingSettings,
+    models: Option<&AiModels>,
+    token: &AiTaskToken,
+    app_handle: &AppHandle,
+) -> Result<CullingSuggestions, String> {
     let app_settings = load_settings(app_handle.clone()).unwrap_or_default();
-
-    let total_count = paths.len();
-    let completed_count = Arc::new(AtomicUsize::new(0));
-    log::info!("Culling: analyzing {} images", total_count);
-    let _ = app_handle.emit("culling-start", total_count);
+    let total = paths.len();
+    let completed = AtomicUsize::new(0);
+    let emit_progress = |current: usize, stage: &'static str| {
+        let _ = app_handle.emit(
+            "culling-progress",
+            CullingProgress {
+                current,
+                total,
+                stage,
+            },
+        );
+    };
+    emit_progress(0, "analyzing");
 
     let hasher = HasherConfig::new()
         .hash_alg(HashAlg::DoubleGradient)
         .hash_size(16, 16)
         .to_hasher();
 
-    // A full RAW decode per worker adds up fast on a 12+ core machine, so the
-    // analysis runs on a small pool of its own instead of every core.
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(MAX_CULLING_THREADS.min(rayon::current_num_threads()).max(1))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let analysis_results: Vec<Result<ImageAnalysisData, (String, String)>> = pool.install(|| {
-        paths
-            .par_iter()
-            .map(|path| {
-                let completed = completed_count.fetch_add(1, Ordering::Relaxed) + 1;
-                let _ = app_handle.emit(
-                    "culling-progress",
-                    CullingProgress {
-                        current: completed,
-                        total: total_count,
-                        stage: "Analyzing images...".to_string(),
-                    },
-                );
-
-                analyze_image(path, &hasher, &app_settings, settings.full_decode)
-                    .map_err(|e| (path.to_string(), e))
-            })
-            .collect()
-    });
-
-    let mut successful_analyses = Vec::new();
-    let mut failed_paths = Vec::new();
-    for res in analysis_results {
-        match res {
-            Ok(data) => successful_analyses.push(data),
-            Err((path, error)) => {
-                eprintln!("Failed to analyze image {}: {}", path, error);
-                failed_paths.push(path);
-            }
+    let outcomes = std::sync::Mutex::new((0..paths.len()).map(|_| None).collect::<Vec<_>>());
+    run_batch_workers(paths.into_iter().enumerate(), |(slot, path)| {
+        if token.is_cancelled() {
+            return;
         }
-    }
-
-    let _ = app_handle.emit(
-        "culling-progress",
-        CullingProgress {
-            current: total_count,
-            total: total_count,
-            stage: "Grouping similar images...".to_string(),
-        },
-    );
-    log::info!(
-        "Culling: analyzed {} images ({} ok, {} failed), grouping",
-        total_count,
-        successful_analyses.len(),
-        failed_paths.len()
-    );
-
-    let mut suggestions = CullingSuggestions {
-        failed_paths,
-        ..Default::default()
-    };
-    let mut processed_indices = vec![false; successful_analyses.len()];
-    let mut grouped_indices = vec![false; successful_analyses.len()];
-
-    if settings.group_similar {
-        for i in 0..successful_analyses.len() {
-            if processed_indices[i] {
-                continue;
-            }
-
-            processed_indices[i] = true;
-            let mut current_group_indices = vec![i];
-
-            // Compare every candidate against the seed of this group only. The
-            // previous transitive walk (A~B and B~C => group A, B, C) drifts across
-            // a long event set and produced 90+ frame "duplicate" groups of frames
-            // that do not actually look alike. Seeds still cover the whole set
-            // because an ungrouped frame becomes a seed on a later iteration.
-            for j in (i + 1)..successful_analyses.len() {
-                if processed_indices[j] {
-                    continue;
-                }
-
-                let dist = successful_analyses[i]
-                    .hash
-                    .dist(&successful_analyses[j].hash);
-                if dist <= settings.similarity_threshold {
-                    processed_indices[j] = true;
-                    current_group_indices.push(j);
-                }
-            }
-
-            if current_group_indices.len() > 1 {
-                // Pick the keeper of a burst by the combined AI score (classical
-                // quality + semantic content), not sharpness alone.
-                current_group_indices.sort_by(|&a, &b| {
-                    successful_analyses[b]
-                        .result
-                        .ai_score
-                        .partial_cmp(&successful_analyses[a].result.ai_score)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
-
-                for &idx in &current_group_indices {
-                    grouped_indices[idx] = true;
-                }
-                let representative_idx = current_group_indices[0];
-                // The keeper is chosen by AI score, so it can differ from the seed.
-                // Keep only the frames that are also close to that keeper; the rest
-                // are not duplicates of what is being shown as the best image.
-                let duplicates: Vec<ImageAnalysisResult> = current_group_indices[1..]
-                    .iter()
-                    .filter(|&&idx| {
-                        successful_analyses[representative_idx]
-                            .hash
-                            .dist(&successful_analyses[idx].hash)
-                            <= settings.similarity_threshold
-                    })
-                    .map(|&idx| successful_analyses[idx].result.clone())
-                    .collect();
-
-                if !duplicates.is_empty() {
-                    suggestions.similar_groups.push(CullGroup {
-                        representative: successful_analyses[representative_idx].result.clone(),
-                        duplicates,
-                    });
-                }
-            }
-        }
-    }
-
-    // Surface the most promising bursts first (highest AI score on the keeper),
-    // so the user reviews the strongest candidates before the long tail.
-    suggestions.similar_groups.sort_by(|a, b| {
-        b.representative
-            .ai_score
-            .partial_cmp(&a.representative.ai_score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-
-    if settings.filter_blurry {
-        for i in 0..successful_analyses.len() {
-            if !grouped_indices[i] {
-                let item = &successful_analyses[i];
-                if item.result.sharpness_metric < settings.blur_threshold {
-                    suggestions.blurry_images.push(item.result.clone());
-                }
-            }
-        }
-        suggestions.blurry_images.sort_by(|a, b| {
-            a.sharpness_metric
-                .partial_cmp(&b.sharpness_metric)
-                .unwrap_or(std::cmp::Ordering::Equal)
+        let outcome = analyze_image(&path, &hasher, &app_settings, models).map_err(|e| {
+            log::warn!("Failed to analyze image {}: {}", path, e);
+            path
         });
+        emit_progress(completed.fetch_add(1, Ordering::Relaxed) + 1, "analyzing");
+        outcomes.lock().unwrap_or_else(|e| e.into_inner())[slot] = Some(outcome);
+    });
+    let outcomes = outcomes.into_inner().unwrap_or_else(|e| e.into_inner());
+    if token.is_cancelled() {
+        return Err("Culling cancelled".to_string());
     }
 
-    if settings.include_scores {
-        suggestions.scores = successful_analyses
+    let mut suggestions = CullingSuggestions::default();
+    let mut analyses = Vec::with_capacity(outcomes.len());
+    for outcome in outcomes.into_iter().flatten() {
+        match outcome {
+            Ok(analysis) => analyses.push(analysis),
+            Err(path) => suggestions.failed_paths.push(path),
+        }
+    }
+
+    let is_protected = |result: &ImageAnalysisResult| protected.contains(&result.path);
+    let mut duplicate = vec![false; analyses.len()];
+    if settings.group_similar {
+        emit_progress(total, "grouping");
+        for group in similar_groups(&analyses, settings.similarity.similarity_distance()) {
+            let mut members: Vec<ImageAnalysisResult> =
+                group.iter().map(|&i| analyses[i].result.clone()).collect();
+            members.sort_by(|a, b| {
+                is_protected(b)
+                    .cmp(&is_protected(a))
+                    .then(b.quality_score.total_cmp(&a.quality_score))
+            });
+            for &i in &group {
+                duplicate[i] = analyses[i].result.path != members[0].path;
+            }
+            suggestions.similar_groups.push(members);
+        }
+    }
+
+    let flaggable: Vec<&ImageAnalysisResult> = analyses
+        .iter()
+        .zip(&duplicate)
+        .filter(|(analysis, duplicate)| !**duplicate && !is_protected(&analysis.result))
+        .map(|(analysis, _)| &analysis.result)
+        .collect();
+    if settings.filter_blurry {
+        let threshold = settings.blur.blur_focus();
+        suggestions.blurry_images = flaggable
             .iter()
-            .map(|item| item.result.clone())
+            .filter(|result| result.focus < threshold)
+            .map(|&result| result.clone())
+            .collect();
+        suggestions
+            .blurry_images
+            .sort_by(|a, b| a.focus.total_cmp(&b.focus));
+    }
+    if settings.detect_closed_eyes {
+        suggestions.closed_eyes = flaggable
+            .iter()
+            .filter(|result| result.eyes_closed)
+            .map(|&result| result.clone())
             .collect();
     }
+    if settings.include_scores {
+        suggestions.scores = analyses.iter().map(|a| a.result.clone()).collect();
+    }
 
-    log::info!(
-        "Culling: done, {} similar groups ({} duplicates) and {} blurry images",
-        suggestions.similar_groups.len(),
-        suggestions
-            .similar_groups
-            .iter()
-            .map(|group| group.duplicates.len())
-            .sum::<usize>(),
-        suggestions.blurry_images.len()
-    );
-
-    let _ = app_handle.emit("culling-complete", &suggestions);
     Ok(suggestions)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn tags(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| value.to_string()).collect()
+#[tauri::command]
+pub async fn cull_images(
+    paths: Vec<String>,
+    protected_paths: Vec<String>,
+    settings: CullingSettings,
+    state: tauri::State<'_, AppState>,
+    app_handle: AppHandle,
+) -> Result<CullingSuggestions, String> {
+    if paths.is_empty() {
+        return Ok(CullingSuggestions::default());
     }
-
-    #[test]
-    fn semantic_score_does_not_saturate_on_tag_rich_frames() {
-        let (score, meaningful) = calculate_semantic_score(&tags(&[
-            "concert",
-            "musician",
-            "guitar",
-            "crowd",
-            "stage lighting",
-            "dramatic",
-        ]));
-
-        assert!(meaningful.len() >= 5);
-        assert!(score < 0.999, "semantic score saturated at {score}");
-        assert!(score > 0.7, "expected a strong score, got {score}");
-    }
-
-    #[test]
-    fn semantic_score_is_neutral_without_tags() {
-        let (score, meaningful) = calculate_semantic_score(&[]);
-        assert!(meaningful.is_empty());
-        assert!((score - SEMANTIC_NEUTRAL).abs() < 1e-9);
-    }
-
-    #[test]
-    fn semantic_score_orders_by_tag_strength() {
-        let weak = calculate_semantic_score(&tags(&["person"])).0;
-        let strong = calculate_semantic_score(&tags(&["concert", "musician"])).0;
-        let defective = calculate_semantic_score(&tags(&["blurry"])).0;
-
-        assert!(strong > weak, "{strong} should beat {weak}");
-        assert!(weak > defective, "{weak} should beat {defective}");
-    }
-}
-
-/// Real-library culling smoke test. Needs the local photos, so it is ignored by
-/// default:
-///
-/// ```text
-/// cargo test --lib real_culling_scores -- --ignored --nocapture
-/// ```
-///
-/// Only sidecars that already contain EXIF are sampled, so the test never
-/// modifies the library (the EXIF persistence path is a no-op for them).
-#[cfg(test)]
-mod real_photos {
-    use super::*;
-    use crate::app::settings::AppSettings;
-    use crate::metadata::sidecar::ImageFlag;
-    use std::path::PathBuf;
-
-    fn photos_dir() -> PathBuf {
-        std::env::var("RAPIDRAW_PHOTOS_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| {
-                PathBuf::from(std::env::var("HOME").unwrap_or_default())
-                    .join("Pictures/The Catch 22s - BBF - 16.10.2026.")
-            })
-    }
-
-    fn mean(values: &[f64]) -> f64 {
-        if values.is_empty() {
-            return f64::NAN;
-        }
-        values.iter().sum::<f64>() / values.len() as f64
-    }
-
-    #[test]
-    #[ignore = "needs the local photo library and RAW decoding"]
-    fn real_culling_scores() {
-        let root = photos_dir();
-        if !root.is_dir() {
-            eprintln!("skipping: {} missing", root.display());
-            return;
-        }
-
-        let mut picks: Vec<PathBuf> = Vec::new();
-        let mut others: Vec<PathBuf> = Vec::new();
-        for entry in walkdir::WalkDir::new(&root)
-            .max_depth(2)
-            .into_iter()
-            .filter_map(Result::ok)
-        {
-            let sidecar = entry.into_path();
-            if !sidecar.to_string_lossy().ends_with(".rrdata") {
-                continue;
-            }
-            let metadata = crate::metadata::sidecar::load_sidecar(&sidecar);
-            if metadata.exif.is_none() {
-                continue; // avoid touching the user's sidecars
-            }
-            let raf = PathBuf::from(sidecar.to_string_lossy().trim_end_matches(".rrdata"));
-            if !raf.exists() {
-                continue;
-            }
-            match metadata.flag {
-                Some(ImageFlag::Pick) => picks.push(raf),
-                _ => others.push(raf),
-            }
-        }
-        picks.sort();
-        others.sort();
-
-        let take = |paths: &[PathBuf], count: usize| -> Vec<PathBuf> {
-            if paths.is_empty() {
-                return Vec::new();
-            }
-            let step = (paths.len() / count.max(1)).max(1);
-            paths.iter().step_by(step).take(count).cloned().collect()
-        };
-        let mut sample = take(&picks, 16);
-        sample.extend(take(&others, 16));
-
-        let hasher = HasherConfig::new()
-            .hash_alg(HashAlg::Gradient)
-            .hash_size(8, 8)
-            .to_hasher();
-        let settings = AppSettings::default();
-
-        let mut pick_scores = Vec::new();
-        let mut other_scores = Vec::new();
-        let mut all_scores = Vec::new();
-        let mut rows = Vec::new();
-
-        for path in &sample {
-            let path_str = path.to_string_lossy();
-            match analyze_image(&path_str, &hasher, &settings, false) {
-                Ok(analysis) => {
-                    let result = &analysis.result;
-                    let is_pick = picks.iter().any(|pick| pick == path);
-                    if is_pick {
-                        pick_scores.push(result.ai_score);
-                    } else {
-                        other_scores.push(result.ai_score);
-                    }
-                    all_scores.push(result.ai_score);
-                    rows.push(format!(
-                        "  {:<12} {} ai {:.3} q {:.3} exp {:.3} col {:.3} med {:.2} clip {:.3}/{:.3} iso {}",
-                        path.file_name().unwrap().to_string_lossy(),
-                        if is_pick { "PICK  " } else { "reject" },
-                        result.ai_score,
-                        result.quality_score,
-                        result.exposure_metric,
-                        result.color_metric,
-                        result.luma_median,
-                        result.shadow_clip,
-                        result.highlight_clip,
-                        result.iso.map(|iso| iso.to_string()).unwrap_or_else(|| "-".into()),
-                    ));
-
-                    for value in [
-                        result.quality_score,
-                        result.ai_score,
-                        result.semantic_score,
-                        result.exposure_metric,
-                        result.color_metric,
-                        result.luma_median,
-                        result.shadow_clip,
-                        result.highlight_clip,
-                        result.saturation,
-                        result.colorfulness,
-                    ] {
-                        assert!(
-                            value.is_finite(),
-                            "non-finite metric for {}",
-                            path.display()
-                        );
-                    }
-                    for value in [
-                        result.quality_score,
-                        result.ai_score,
-                        result.semantic_score,
-                        result.exposure_metric,
-                        result.color_metric,
-                    ] {
-                        assert!(
-                            (0.0..=1.0).contains(&value),
-                            "metric out of range for {}: {value}",
-                            path.display()
-                        );
-                    }
-                    assert!((0.0..=1.0).contains(&result.luma_median));
-                }
-                Err(error) => eprintln!("  failed {}: {error}", path.display()),
-            }
-        }
-
-        for row in &rows {
-            println!("{row}");
-        }
-        println!(
-            "\nanalysed {} frames ({} picks, {} others)",
-            all_scores.len(),
-            pick_scores.len(),
-            other_scores.len()
+    let guard = AiTaskGuard::new(&state.active_ai_tasks, CULL_TASK_ID.to_string());
+    let models = if settings.detect_closed_eyes {
+        let _ = app_handle.emit(
+            "culling-progress",
+            CullingProgress {
+                current: 0,
+                total: paths.len(),
+                stage: "preparing",
+            },
         );
-        println!(
-            "  ai mean  picks {:.3}  others {:.3}",
-            mean(&pick_scores),
-            mean(&other_scores)
-        );
-        let overall = mean(&all_scores);
-        let variance = all_scores
-            .iter()
-            .map(|score| (score - overall).powi(2))
-            .sum::<f64>()
-            / all_scores.len().max(1) as f64;
-        println!("  ai mean  all {:.3}  std {:.3}", overall, variance.sqrt());
-
-        assert!(all_scores.len() >= 10, "not enough frames analysed");
-        assert!(
-            variance.sqrt() > 0.005,
-            "AI scores are suspiciously flat (std {:.4}) — the ranking would be useless",
-            variance.sqrt()
-        );
-    }
-}
-
-#[cfg(test)]
-mod preview_calibration {
-    use super::*;
-
-    // Compares culling on the embedded preview with the full RAW decode on a folder of RAWs:
-    //   RR_CULL_SAMPLES=/dir cargo test --release --lib preview_calibration -- --ignored --nocapture
-    #[test]
-    #[ignore]
-    fn preview_and_full_decode_rank_alike() {
-        let dir = std::env::var("RR_CULL_SAMPLES").expect("RR_CULL_SAMPLES");
-        let settings = crate::app::settings::AppSettings::default();
-        let hasher = HasherConfig::new()
-            .hash_alg(HashAlg::DoubleGradient)
-            .hash_size(16, 16)
-            .to_hasher();
-        let mut paths: Vec<String> = std::fs::read_dir(dir)
-            .unwrap()
-            .map(|e| e.unwrap().path().to_string_lossy().to_string())
-            .collect();
-        paths.sort();
-        let run = |full: bool| {
-            let t = std::time::Instant::now();
-            let r: Vec<ImageAnalysisResult> = paths
-                .iter()
-                .map(|p| analyze_image(p, &hasher, &settings, full).unwrap().result)
-                .collect();
-            (r, t.elapsed().as_secs_f64())
-        };
-        let (full, tf) = run(true);
-        let (fast, tp) = run(false);
-        let order = |r: &[ImageAnalysisResult]| {
-            let mut i: Vec<usize> = (0..r.len()).collect();
-            i.sort_by(|&a, &b| r[b].quality_score.partial_cmp(&r[a].quality_score).unwrap());
-            i
-        };
-        for (a, b) in full.iter().zip(&fast) {
-            println!(
-                "{}\tsharp {:.1} / {:.1}\tquality {:.3} / {:.3}",
-                a.path.rsplit('/').next().unwrap(),
-                a.sharpness_metric,
-                b.sharpness_metric,
-                a.quality_score,
-                b.quality_score
-            );
-        }
-        println!(
-            "full decode {:.2}s, preview {:.2}s ({:.1}x)",
-            tf,
-            tp,
-            tf / tp
-        );
-        assert_eq!(order(&full), order(&fast), "ranking by quality differs");
-        crate::library::bench::report(&format!(
-            "| AI culling, {} RAWs | {:.2} s | {:.2} s full decode | {:.1}x faster |",
-            paths.len(),
-            tp,
-            tf,
-            tf / tp
-        ));
-        // CI benchmark (rrweb-bench.yml): the fast path must stay clearly faster than decoding every RAW
-        assert!(
-            tf / tp >= 1.5,
-            "culling from previews is only {:.1}x faster",
-            tf / tp
-        );
-    }
+        Some(
+            get_or_init_ai_models(
+                &app_handle,
+                &state.ai_state,
+                &state.ai_init_lock,
+                AiMaskModel::Face,
+            )
+            .await
+            .map_err(|e| e.to_string())?,
+        )
+    } else {
+        None
+    };
+    let token = guard.token.clone();
+    let handle = app_handle.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        cull(
+            paths,
+            protected_paths.into_iter().collect(),
+            settings,
+            models.as_deref(),
+            &token,
+            &handle,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

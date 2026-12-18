@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped Tauri/WebSocket payloads */
 // One WebSocket connection to the relay. Binary answers: [u32 LE id][payload].
 type Pending = { res: (v: any) => void; rej: (e: any) => void; cmd: string; t0: number; frame: string; sent: boolean; tries: number };
 type Handler = (payload: unknown) => void;
@@ -114,7 +115,8 @@ function connect() {
     pending.delete(msg.id);
     if (!p) return;
     done(p, m.data.length);
-    'error' in msg ? p.rej(msg.error) : p.res(msg.result);
+    if ('error' in msg) p.rej(msg.error);
+    else p.res(msg.result);
   };
   sock.onclose = () => {
     if (ws !== sock) return;

@@ -1,7 +1,9 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import debounce from 'lodash.debounce';
+import i18n from 'i18next';
+import { toast } from 'react-toastify';
 import { Invokes } from '../types/invokes';
-import { ClipItem, PlaybackEvent, TICKS_PER_SECOND, Ticks, VideoProject } from '../types/video';
+import { AudioItem, ClipItem, PlaybackEvent, TICKS_PER_SECOND, Ticks, VideoProject } from '../types/video';
 import { timelineAudio } from '../utils/video/audio';
 import { rawJson, reuseLast, withRevision } from '../utils/video/revisions';
 import {
@@ -14,11 +16,22 @@ import {
   trimRange,
 } from '../utils/video/model';
 import { frameTicks, secondsToTicks, ticksToSeconds } from '../utils/video/time';
+import { updateItem } from '../utils/video/edit';
+import { scaleVolume, volumeHeadroom } from '../utils/video/sound';
 import { showError } from '../utils/errors';
 import { Adjustments } from '../utils/adjustments';
 import { debouncedSave, useEditorStore } from './useEditorStore';
 import { useUIStore } from './useUIStore';
-import { ViewerSource, playbackViewRequest, showsCrop, viewerSource, viewerSourceKey } from './videoView';
+import {
+  ViewerSource,
+  playbackViewRequest,
+  showsCrop,
+  showsCutout,
+  viewerMode,
+  viewerSource,
+  viewerSourceKey,
+} from './videoView';
+import { showPlaybackFollows } from './videoMotion';
 import {
   clampPlayhead,
   clipTrim,
@@ -158,7 +171,9 @@ const finish = () => {
   if (!getVideo().loop) return;
   const [start] = playbackRange();
   setVideo({ playhead: start });
-  void startPlayback();
+  void startPlayback().then(() => {
+    if (!getVideo().isPlaying) void focusPlayhead();
+  });
 };
 
 const syncClock = (time: number) => {
@@ -213,6 +228,8 @@ const onPlaybackMessage = (message: PlaybackEvent) => {
     else finish();
   } else if (message.type === 'clip') {
     if (isProjectSession()) void presentItem(message.itemId);
+  } else if (message.type === 'follows') {
+    showPlaybackFollows(message.time, message.follows);
   } else if (message.type === 'ended') {
     finish();
   } else if (message.type === 'error') {
@@ -290,6 +307,7 @@ const startPlayback = async () => {
     if (run !== generation) return;
     setVideo({ isPlaying: false });
     timelineAudio.stop();
+    void focusPlayhead();
     showError('video.toasts.playbackFailed', err, { retry: () => void startPlayback() });
   }
 };
@@ -356,17 +374,26 @@ export function pause() {
   scheduleResume();
   if (!getVideo().isPlaying) return;
   generation += 1;
+  const run = generation;
   cancelAnimationFrame(frameRequest);
   timelineAudio.stop();
   audioStart = null;
   clock = null;
-  invoke(Invokes.VideoStop).catch(console.error);
   const { project, playhead } = getVideo();
-  setVideo({
-    isPlaying: false,
-    playhead: project ? clampPlayhead(project, Math.min(playhead, clockEnd - 1)) : playhead,
-  });
-  void focusPlayhead();
+  const paused = project ? clampPlayhead(project, Math.min(playhead, clockEnd - 1)) : playhead;
+  setVideo({ isPlaying: false, playhead: paused });
+  invoke<Ticks | null>(Invokes.VideoStop)
+    .catch((err) => {
+      console.error(err);
+      return null;
+    })
+    .then((shown) => {
+      const current = getVideo();
+      if (run !== generation || current.isPlaying || current.playhead !== paused) return;
+      if (shown !== null && current.project)
+        setVideo({ playhead: clampPlayhead(current.project, Math.min(shown, clockEnd - 1)) });
+      void focusPlayhead();
+    });
 }
 
 const restartPlayback = () => {
@@ -394,6 +421,39 @@ export const playInToOut = () => {
 export const editAudio = (update: (project: VideoProject) => VideoProject, mergeKey?: string) =>
   editProject(update, mergeKey, false);
 
+export const normalizeLoudness = async (ids: Array<string>, lufs: number) => {
+  const { project } = getVideo();
+  if (!project) return;
+  const levels: Array<number | null> = [];
+  try {
+    for (const id of ids) {
+      levels.push(
+        await withRevision(project, (revision) => invoke<number | null>(Invokes.VideoItemLoudness, { revision, id })),
+      );
+    }
+  } catch (error) {
+    showError('video.audio.loudnessFailed', error, { retry: () => void normalizeLoudness(ids, lufs) });
+    return;
+  }
+  if (getVideo().project !== project) return;
+  const changes = ids.flatMap((id, index) => {
+    const item = locateItem(project, id)?.item;
+    const level = levels[index];
+    if (level === null || (item?.type !== 'clip' && item?.type !== 'audio')) return [];
+    const wanted = lufs - level;
+    return [{ id, wanted, db: Math.min(wanted, volumeHeadroom(item.volume)) }];
+  });
+  editAudio((current) =>
+    changes.reduce(
+      (next, { id, db }) =>
+        updateItem<ClipItem | AudioItem>(next, id, (item) => ({ ...item, volume: scaleVolume(item.volume, db) })),
+      current,
+    ),
+  );
+  if (changes.length < ids.length) toast.info(i18n.t('video.audio.loudnessUnmeasured'));
+  if (changes.some(({ wanted, db }) => db < wanted)) toast.info(i18n.t('video.audio.loudnessLimited'));
+};
+
 export const toggleLoop = () => setVideo((state) => ({ loop: !state.loop }));
 
 const preparePlayback = async () => {
@@ -416,10 +476,15 @@ useUIStore.subscribe((state, prev) => {
 });
 
 useEditorStore.subscribe((state, prev) => {
-  if (state.adjustments === prev.adjustments || !getVideo().isPlaying) return;
+  const look = state.previewOverride ?? state.adjustments;
+  if (look === (prev.previewOverride ?? prev.adjustments) || !getVideo().isPlaying) return;
+  if (showsCutout(state) !== showsCutout(prev) && viewerMode().clipOnly) {
+    queueMicrotask(restartPlayback);
+    return;
+  }
   const { session, editorItemId, project } = getVideo();
   if (session?.kind === 'clip' && state.adjustments.video !== prev.adjustments.video) void updatePlayback();
   const itemId = session?.kind === 'clip' ? (project ? mainTrack(project).items[0]?.id : null) : editorItemId;
   if (!itemId) return;
-  sendUpdate(nextSeq(), { looks: { [itemId]: state.adjustments } }).catch(updateFailed);
+  sendUpdate(nextSeq(), { looks: { [itemId]: look } }).catch(updateFailed);
 });

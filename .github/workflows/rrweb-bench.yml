@@ -1,8 +1,8 @@
 name: rapidraw-web benchmark
 
-# Times AI culling and library thumbnails on real RAW files (Canon CR2 and Nikon NEF from the rawpy test set) in a
-# release build, and writes the times to the run's summary. It fails when culling from the embedded previews is no
-# longer clearly faster than decoding every RAW, or when it ranks the photos differently.
+# Times library thumbnails on real RAW files (Canon CR2 and Nikon NEF from the rawpy test set) in a release build,
+# and writes the times to the run's summary. (Culling analyses the embedded previews in upstream RapidRAW since
+# 1.7.2, so the old preview-vs-RAW culling calibration was retired with the upstream merge of 2026-12-17.)
 on:
   workflow_dispatch:
   schedule:
@@ -56,7 +56,7 @@ jobs:
         run: |
           printf '| What | Time | Compared with | |\n|---|---|---|---|\n' > /tmp/bench.md
           cargo test --release --lib --locked -- --ignored --nocapture --test-threads=1 \
-            library::culling::preview_calibration library::thumbnails::bench
+            library::thumbnails::bench
       - name: Summary
         if: always()
         run: |

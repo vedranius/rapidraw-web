@@ -152,7 +152,6 @@
       "aiUpscale": "RapidRes 2x",
       "aiUpscaleDetail": "細節",
       "blueYellow": "藍/黃",
-      "capture": "擷取",
       "centre": "置中",
       "chromaticAberration": "色差",
       "clarity": "清晰度",
@@ -160,6 +159,7 @@
       "color": "顏色",
       "convertNegative": "轉換負片",
       "dehaze": "去朦朧",
+      "enhance": "增強",
       "luminance": "亮度",
       "negativeBlue": "藍色",
       "negativeContrast": "相紙等級",
@@ -170,11 +170,14 @@
       "noiseReduction": "降噪",
       "presence": "質感",
       "redCyan": "紅/青",
+      "shakeReduction": "防手震修復",
+      "shakeReductionHint": "使用 AI 去除相機晃動造成的模糊。",
       "sharpening": "銳化",
       "sharpness": "銳度",
       "structure": "結構",
-      "superResolution": "RapidRes",
-      "threshold": "臨界值"
+      "threshold": "臨界值",
+      "capture": "擷取",
+      "superResolution": "RapidRes"
     },
     "effects": {
       "amount": "數量",
@@ -245,6 +248,7 @@
       "roundness": "圓度",
       "size": "大小",
       "spatial": "空間",
+      "needsFootage": "調整圖層沒有深度資訊。請改為加到下方的影片上。",
       "vignette": "暗角",
       "motionBlurShutter": "快門角度",
       "analyzingClip": "正在分析片段",
@@ -275,9 +279,6 @@
     "albums": {
       "alreadyAtRoot": "已在根目錄",
       "alreadyHere": "已在此處",
-      "confirmDeleteAlbum": "確認刪除相簿",
-      "confirmDeleteGroupEmpty": "確認刪除相簿組",
-      "confirmDeleteGroupNested": "確認刪除組及所有巢狀相簿",
       "deleteAlbum": "刪除相簿",
       "deleteGroup": "刪除組",
       "moveHere": "移動至此",
@@ -286,7 +287,10 @@
       "newGroup": "新建組",
       "renameAlbum": "重新命名相簿",
       "renameGroup": "重新命名組",
-      "rootDir": "根目錄"
+      "rootDir": "根目錄",
+      "confirmDeleteAlbum": "確認刪除相簿",
+      "confirmDeleteGroupEmpty": "確認刪除相簿組",
+      "confirmDeleteGroupNested": "確認刪除組及所有巢狀相簿"
     },
     "autoAdjustModes": {
       "normal": "標準",
@@ -296,6 +300,7 @@
     "colors": {
       "blue": "藍色",
       "green": "綠色",
+      "none": "無標籤",
       "orange": "橙色",
       "pink": "粉色",
       "purple": "紫色",
@@ -332,19 +337,21 @@
       "ratingLabel_one": "{{count}} 星",
       "ratingLabel_other": "{{count}} 星",
       "redo": "重做",
+      "reduceShake": "減少相機晃動",
       "removeBlackWhite": "移除黑白",
       "removeDenoise": "移除降噪",
       "removeLensCorrection": "移除鏡頭校正",
       "removeNegativeConversion": "移除負片轉換",
+      "removeShakeReduction": "移除防手震修復",
       "removeSuperResolution": "移除 RapidRes",
       "resetAdjustments": "重置調整",
       "resetToDefaults": "重置為預設值",
       "resetToNeutral": "重置為中性值",
       "stitchPanorama": "拼接全景圖",
       "superResolution": "RapidRes (2x)",
-      "tagging": "標籤",
       "undo": "復原",
       "unflagged": "無標記",
+      "tagging": "標籤",
       "autoLensCorrection": "自動鏡頭校正",
       "aiStyle": "AI Style (auto-edit)",
       "cullImage": "自動篩選"
@@ -358,11 +365,13 @@
       "importImages": "匯入影像",
       "moveHere_one": "移動影像至此",
       "moveHere_other": "移動 {{count}} 張影像至此",
+      "moveFolderHere": "移動資料夾至此",
+      "copyFolderHere": "複製資料夾至此",
       "newFolder": "新建資料夾",
       "paste": "貼上",
       "pin": "固定資料夾",
       "refresh": "重新整理資料夾",
-      "removeRoot": "移除根資料夾",
+      "removeRoot": "從圖庫中移除",
       "renameFolder": "重新命名資料夾",
       "showExplorer": "在檔案資源管理器中顯示",
       "unpin": "取消固定資料夾"
@@ -379,13 +388,6 @@
       "title": "合併",
       "burstDenoise": "連拍降噪",
       "longExposure": "長曝光"
-    },
-    "tagging": {
-      "addTagTooltip": "新增標籤",
-      "noTags": "未新增標籤",
-      "placeholder": "新增標籤...",
-      "removeTooltip": "移除標籤 \"{{tag}}\"",
-      "shortcutsHeading": "快捷方式"
     },
     "thumbnail": {
       "addToAlbum": "新增到相簿",
@@ -408,6 +410,7 @@
       "denoise_one": "降噪",
       "denoise_other": "降噪",
       "duplicateImage": "複製影像",
+      "duplicateProject": "複製專案",
       "enable": "啟用",
       "exportImage_one": "匯出影像",
       "exportImage_other": "匯出 {{count}} 張影像",
@@ -424,6 +427,8 @@
       "renameImage_other": "重新命名 {{count}} 張影像",
       "resetAdjustments_one": "重置調整",
       "resetAdjustments_other": "重置 {{count}} 張影像的調整",
+      "shakeReduction_one": "防手震修復",
+      "shakeReduction_other": "防手震修復",
       "showExplorer": "在檔案資源管理器中顯示",
       "superResolution_one": "RapidRes (2x)",
       "superResolution_other": "RapidRes (2x)",
@@ -445,12 +450,12 @@
       "editInWaiting": "正在等待 {{app}}。在該程式中儲存檔案即可將其帶回，關閉此訊息可停止等待。",
       "failedAddToAlbum": "新增到相簿失敗：{{err}}",
       "failedApplyAuto": "應用自動調整失敗：{{err}}",
-      "failedChangeIcon": "更換圖示失敗：{{err}}",
       "failedCopy": "複製檔案失敗：{{err}}",
       "failedCreateVirtualCopy": "建立虛擬副本失敗：{{err}}",
-      "failedDelete": "刪除失敗：{{err}}",
       "failedDeleteFolder": "刪除資料夾失敗：{{err}}",
       "failedDuplicate": "複製檔案失敗：{{err}}",
+      "failedChangeIcon": "更換圖示失敗：{{err}}",
+      "failedDelete": "刪除失敗：{{err}}",
       "failedMove": "移動檔案失敗：{{err}}",
       "failedMoveError": "移動失敗：{{err}}",
       "failedMoveInvalid": "移動失敗：未找到目標組或目標組無效。",
@@ -507,6 +512,13 @@
       "rename_other": "重新命名 {{count}} 個專案",
       "delete_one": "刪除專案",
       "delete_other": "刪除 {{count}} 個專案"
+    },
+    "tagging": {
+      "addTagTooltip": "新增標籤",
+      "noTags": "未新增標籤",
+      "placeholder": "新增標籤...",
+      "removeTooltip": "移除標籤 \"{{tag}}\"",
+      "shortcutsHeading": "快捷方式"
     }
   },
   "editor": {
@@ -639,6 +651,7 @@
         "retouch_one": "修飾 {{count}}",
         "retouch_other": "修飾 {{count}}"
       },
+      "reducingShake": "正在執行防手震修復...",
       "resetInpaintingTooltip": "重置影像修復",
       "settings": {
         "aiModelDownloading": "AI 模型下載中：",
@@ -808,6 +821,16 @@
       },
       "verticalLine": "垂直引導線 {{index}}"
     },
+    "history": {
+      "clear": "清除歷史記錄",
+      "clearFailed": "無法清除歷史記錄：{{err}}",
+      "clearMessage": "將刪除此照片的所有歷史步驟。目前的編輯和快照會保留。",
+      "clearProjectMessage": "將刪除此專案的所有歷史步驟。專案本身保持不變。",
+      "empty": "尚無歷史記錄",
+      "imported": "匯入的編輯",
+      "initial": "初始狀態",
+      "snapshotFromStep": "從此步驟建立快照"
+    },
     "layout": {
       "split": "拆分"
     },
@@ -919,10 +942,6 @@
       }
     },
     "metadata": {
-      "author": {
-        "creatorDetails": "創作者詳情",
-        "title": "作者與版權"
-      },
       "camera": {
         "aperture": "光圈",
         "focalLength": "焦距",
@@ -932,18 +951,10 @@
         "shutterSpeed": "快門速度",
         "title": "相機詳情"
       },
-      "clickToEdit": "點選編輯",
       "copied": "已複製",
       "copy": "複製",
-      "emptyClickToAdd": "空（點選新增）",
       "extendedExif": {
         "title": "擴充 EXIF"
-      },
-      "fields": {
-        "author": "作者",
-        "comments": "備註",
-        "copyright": "版權",
-        "title": "標題"
       },
       "fileInfo": {
         "dimensions": "{{width}} × {{height}} 畫素 · {{megapixels}} MP",
@@ -960,16 +971,28 @@
         "title": "GPS 位置"
       },
       "organization": {
-        "addTagPlaceholder": "新增標籤...",
         "colorLabel": "顏色標籤",
         "none": "無",
-        "noTags": "無標籤",
         "rating": "評分",
-        "ratingLabels": "評分與標籤",
-        "tags": "標籤",
-        "title": "組織"
+        "ratingLabels": "評分、標籤與關鍵字",
+        "title": "組織",
+        "addTagPlaceholder": "新增標籤...",
+        "noTags": "無標籤",
+        "tags": "標籤"
       },
-      "title": "後設資料"
+      "title": "後設資料",
+      "author": {
+        "creatorDetails": "創作者詳情",
+        "title": "作者與版權"
+      },
+      "clickToEdit": "點選編輯",
+      "emptyClickToAdd": "空（點選新增）",
+      "fields": {
+        "author": "作者",
+        "comments": "備註",
+        "copyright": "版權",
+        "title": "標題"
+      }
     },
     "presets": {
       "amount": "數量",
@@ -1027,6 +1050,21 @@
         "style": "風格",
         "tool": "工具"
       }
+    },
+    "snapshots": {
+      "apply": "應用",
+      "create": "新增快照",
+      "defaultName": "快照 {{number}}",
+      "delete": "刪除",
+      "deleteTitle": "刪除 {{name}}？",
+      "deleteMessage": "此快照將從照片中刪除。",
+      "empty": "尚無快照",
+      "failed": "快照操作失敗：{{err}}",
+      "historyLabel": "快照：{{name}}",
+      "rename": "重新命名",
+      "title": "快照",
+      "update": "以目前設定更新",
+      "virtualCopy": "建立虛擬副本"
     },
     "speedEdit": {
       "copied": "已複製 <0>{{label}}</0> <1>{{value}}</1>",
@@ -1171,10 +1209,11 @@
       "advanced": "高階",
       "destination": "目標位置",
       "fileNaming": "檔案命名",
-      "fileSettings": "檔案設定",
+      "format": "格式",
       "imageSizing": "影像大小",
       "metadata": "後設資料",
-      "watermark": "水印"
+      "watermark": "水印",
+      "fileSettings": "檔案設定"
     },
     "status": {
       "allSkipped": "已略過所有影像",
@@ -1307,6 +1346,7 @@
         "faceMask": "正在產生臉部遮罩",
         "foregroundMask": "正在產生前景遮罩",
         "normalMap": "正在分析表面",
+        "shakeReduction": "正在防手震修復",
         "skyMask": "正在產生天空遮罩",
         "subjectMask": "正在產生主體遮罩",
         "textMask": "正在產生文字遮罩",
@@ -1348,27 +1388,32 @@
       }
     },
     "culling": {
-      "addTagPlaceholder": "新增標籤...",
       "altCullingPreviewHighRes": "高解析度篩選預覽",
       "altThumbnailLoading": "縮圖載入中",
-      "aperture": "光圈",
       "cameraSettings": "相機設定",
       "colorLabel": "顏色標籤",
       "dimensions": "尺寸",
-      "focalLength": "焦距",
-      "iso": "ISO",
+      "fewerSideBySide": "減少並排顯示的相片",
       "metadata": "中繼資料",
+      "moreSideBySide": "增加並排顯示的相片",
       "noMetadataAvailable": "無可用中繼資料",
       "none": "無",
-      "noTagsAdded": "未新增標籤",
       "rateAndLabel": "評分與標籤",
       "rating": "評分",
+      "removeFromComparison": "從比較中移除並取消選取",
       "selectImagesToCompare": "選擇要比較的影像",
-      "shutterSpeed": "快門速度",
+      "shownOfSelected": "已選 {{total}} 張，顯示 {{shown}} 張",
       "syncZoomAndPan": "同步縮放與平移",
-      "tags": "標籤",
       "toggleFit": "切換 1:1 / 適應",
+      "undoRemove": "復原移除",
       "vc": "VC",
+      "addTagPlaceholder": "新增標籤...",
+      "aperture": "光圈",
+      "focalLength": "焦距",
+      "iso": "ISO",
+      "noTagsAdded": "未新增標籤",
+      "shutterSpeed": "快門速度",
+      "tags": "標籤",
       "clickThumbnailsHint": "按一下右側邊欄中的縮圖，將其新增至比較檢視中。",
       "doubleClickToEditHint": "按兩下縮圖即可在編輯器中開啟。",
       "editImage": "編輯影像"
@@ -1380,44 +1425,46 @@
       "undo": "復原"
     },
     "filters": {
+      "clearAll": "全部清除",
+      "flag": {
+        "picked": "留用",
+        "rejected": "已拒絕",
+        "all": "所有影像",
+        "excludeRejected": "隱藏已拒絕"
+      },
+      "or": "或",
+      "rating": {
+        "all": "顯示全部",
+        "andDownSuffix": "及以下",
+        "andUpSuffix": "及以上",
+        "onlySuffix": "僅",
+        "unrated": "僅未評分",
+        "fiveOnly": "僅 5 星",
+        "fourAndUp": "4 星及以上",
+        "oneAndUp": "1 星及以上",
+        "threeAndUp": "3 星及以上",
+        "twoAndUp": "2 星及以上"
+      },
+      "raw": {
+        "rawOnly": "僅 RAW",
+        "all": "所有型別",
+        "nonRawOnly": "僅非 RAW"
+      },
+      "shown": "{{shown}} / {{total}}",
       "edited": {
         "all": "所有影像",
         "editedOnly": "僅已編輯",
         "uneditedOnly": "僅未編輯"
       },
-      "flag": {
-        "all": "所有影像",
-        "excludeRejected": "隱藏已拒絕",
-        "picked": "留用",
-        "rejected": "已拒絕"
-      },
-      "noMatch": "未找到匹配過濾條件的影像。",
-      "rating": {
-        "all": "顯示全部",
-        "andDownSuffix": "及以下",
-        "andUpSuffix": "及以上",
-        "fiveOnly": "僅 5 星",
-        "fourAndUp": "4 星及以上",
-        "oneAndUp": "1 星及以上",
-        "onlySuffix": "僅",
-        "threeAndUp": "3 星及以上",
-        "twoAndUp": "2 星及以上",
-        "unrated": "僅未評分"
-      },
-      "raw": {
-        "all": "所有型別",
-        "nonRawOnly": "僅非 RAW",
-        "rawOnly": "僅 RAW"
-      }
+      "noMatch": "未找到匹配過濾條件的影像。"
     },
     "folders": {
       "addFolder": "新增資料夾",
       "collapseSection": "摺疊 {{section}}",
       "expandSection": "展開 {{section}}",
       "loading": "載入資料夾中...",
-      "noFoldersFound": "未找到資料夾。",
-      "openFolderInstruction": "開啟一個資料夾以檢視其結構。",
-      "searchPlaceholder": "搜尋資料夾...",
+      "noFoldersFound": "找不到任何內容",
+      "searchPlaceholder": "搜尋…",
       "sections": {
         "albums": "相簿",
         "folders": "資料夾",
@@ -1441,6 +1488,8 @@
         "sortFolders": "對資料夾排序"
       },
       "noAlbums": "沒有相簿",
+      "none": "沒有圖庫資料夾",
+      "openFolderInstruction": "開啟一個資料夾以檢視其結構。",
       "albumsEmpty": "右鍵單擊以建立相簿。"
     },
     "grid": {
@@ -1455,21 +1504,27 @@
         "shutter": "快門"
       },
       "emptyFolder": "此資料夾中沒有影像。",
-      "emptyAlbum": "此相簿中沒有影像。"
+      "emptyAlbum": "此相簿中沒有影像。",
+      "emptyViews": {
+        "all": "圖庫中還沒有照片。",
+        "recentlyAdded": "沒有最近加入的照片。",
+        "recentlyEdited": "沒有最近編輯的照片。",
+        "other": "沒有可顯示的照片。"
+      }
     },
     "header": {
       "cancel": "取消",
       "deselectAll": "取消全選",
       "search": {
         "addFilterOrSearch": "新增過濾或搜尋...",
+        "searchOrQuery": "搜尋或新增查詢",
+        "tooltipAdvancedQueries": "高階查詢：iso:>800, f:<=2.8, s:1/200, mm:50, camera:sony, rating>=3, label:red, flag:pick, kw:Places/Zurich, taken:2026-11, edited:7d, type:raw, dup:yes。用 OR 組合，用 - 排除",
+        "tooltipClearSearch": "清除搜尋",
+        "tooltipSearchFilter": "搜尋或過濾",
         "indexingImages": "索引影像中...",
         "indexingProgress": "索引中...（{{current}}/{{total}}）",
         "matchAll": "匹配所有標籤",
-        "matchAny": "匹配任意標籤",
-        "searchOrQuery": "搜尋或新增查詢",
-        "tooltipAdvancedQueries": "高階查詢：iso:>800, f:<=2.8, s:1/200, mm:50, camera:sony",
-        "tooltipClearSearch": "清除搜尋",
-        "tooltipSearchFilter": "搜尋或過濾"
+        "matchAny": "匹配任意標籤"
       },
       "selectAll": "全選",
       "selectItems": "選擇項目",
@@ -1479,8 +1534,6 @@
         "displayMode": "顯示模式",
         "exifDisabledTooltip": "在設定中啟用 EXIF 讀取以使用此選項。",
         "filterByColorLabel": "按顏色標籤過濾",
-        "filterByEdited": "按編輯狀態過濾",
-        "filterByFileType": "按檔案型別過濾",
         "filterByFlag": "按標記過濾",
         "filterByRating": "按評分過濾",
         "groupEditedFiles": "將已編輯的檔案納入分組",
@@ -1505,7 +1558,9 @@
         "sortDescending": "降序排列",
         "thumbnailFit": "縮圖適應",
         "thumbnailSize": "縮圖大小",
-        "title": "檢視選項"
+        "title": "檢視選項",
+        "filterByFileType": "按檔案型別過濾",
+        "filterByEdited": "按編輯狀態過濾"
       }
     },
     "items": {
@@ -1517,11 +1572,11 @@
       "imagesCount_other": "{{count}} 張影像",
       "immichPlaceholder": "儲存在 Immich 中 — 未下載",
       "rejected": "已拒絕",
+      "tooltipVirtualCopy": "虛擬副本",
       "tooltipAperture": "光圈",
       "tooltipFocalLength": "焦距",
       "tooltipIso": "ISO",
-      "tooltipShutterSpeed": "快門速度",
-      "tooltipVirtualCopy": "虛擬副本"
+      "tooltipShutterSpeed": "快門速度"
     },
     "jobs": {
       "active": "進行中",
@@ -1534,13 +1589,16 @@
       "images_one": "{{count}} 張圖片",
       "images_other": "{{count}} 張圖片",
       "kinds": {
-        "aiTagging": "AI 標籤",
         "copy": "複製檔案",
         "export": "匯出",
         "import": "匯入",
+        "libraryScan": "圖庫掃描",
         "modelDownload": "AI 模型下載",
         "move": "移動檔案",
-        "immichDownload": "Immich 下載"
+        "immichDownload": "Immich 下載",
+        "keywordSuggestions": "關鍵字建議",
+        "keywordRewrite": "關鍵字更新",
+        "aiTagging": "AI 標籤"
       },
       "openInLibrary": "在圖庫中開啟",
       "recent": "最近",
@@ -1551,7 +1609,16 @@
       "rate": "{{size}}/s",
       "remaining": "剩餘 {{time}}",
       "cancelDownload": "取消下載",
+      "scanStages": {
+        "folders": "正在尋找照片",
+        "photos": "正在讀取照片"
+      },
       "emptyHint": "匯出、匯入、檔案傳輸和 AI 工作會顯示在這裡。"
+    },
+    "opened": {
+      "title": "已開啟的檔案",
+      "skipped_one": "{{count}} 個檔案無法開啟",
+      "skipped_other": "{{count}} 個檔案無法開啟"
     },
     "reject": {
       "deleteConfirm": "刪除已拒絕",
@@ -1561,6 +1628,16 @@
       "noneToDelete": "沒有可刪除的已拒絕影像。",
       "virtualCopiesWarning_one": "由於原始影像已被拒絕，{{count}} 個未被拒絕的虛擬副本也將被刪除。",
       "virtualCopiesWarning_other": "由於原始影像已被拒絕，{{count}} 個未被拒絕的虛擬副本也將被刪除。"
+    },
+    "delete": {
+      "message_one": "確定要刪除這張影像嗎？它將被移至資源回收筒。按右鍵可查看更多選項（例如刪除關聯檔案）。",
+      "message_other": "確定要刪除這 {{count}} 張影像嗎？它們將被移至資源回收筒。按右鍵可查看更多選項（例如刪除關聯檔案）。",
+      "messageVirtualCopies": "確定要刪除這張影像及其所有虛擬副本嗎？它們將被移至資源回收筒。",
+      "trashFailedTitle": "無法移至資源回收筒",
+      "trashFailedMessage_one": "{{count}} 張影像無法移至資源回收筒（例如位於網路磁碟機上）。要永久刪除嗎？此操作無法復原。",
+      "trashFailedMessage_other": "{{count}} 張影像無法移至資源回收筒（例如位於網路磁碟機上）。要永久刪除嗎？此操作無法復原。",
+      "trashFailedFolderMessage": "此資料夾無法移至資源回收筒（例如位於網路磁碟機上）。要永久刪除嗎？此操作無法復原。",
+      "deletePermanently": "永久刪除"
     },
     "search": {
       "noResults": "未找到結果",
@@ -1601,9 +1678,9 @@
     "status": {
       "downloading": "下載中 {{status}}...",
       "importing": "匯入影像中...（{{current}}/{{total}}）",
-      "indexing": "索引影像中...（{{current}}/{{total}}）",
       "moment": "這可能需要一些時間。",
-      "processing": "處理影像中..."
+      "processing": "處理影像中...",
+      "indexing": "索引影像中...（{{current}}/{{total}}）"
     },
     "thumbnailFit": {
       "fillSquare": "填充正方形",
@@ -1623,6 +1700,342 @@
       "culling": "篩選檢視",
       "grid": "網格檢視",
       "list": "列表檢視"
+    },
+    "keywording": {
+      "title": "關鍵字",
+      "none": "無關鍵字",
+      "placeholder": "新增關鍵字...",
+      "add": "新增關鍵字",
+      "remove": "移除 {{keyword}}",
+      "partialTooltip": "{{keyword}} · {{total}} 張中的 {{fits}} 張",
+      "implied": "{{keyword}} · 由子關鍵字隱含",
+      "painter": "關鍵字噴塗",
+      "painterArmed": "關鍵字噴塗 · {{keyword}}",
+      "useAsPainter": "用作噴塗工具",
+      "addToSet": "加入關鍵字集",
+      "removeKeyword": "移除",
+      "suggestionCount": "{{keyword}} · {{fits}}/{{total}}",
+      "dismiss": "忽略建議",
+      "suggest": "建議關鍵字",
+      "noSuggestions": "沒有建議",
+      "suggestFailed": "關鍵字建議失敗：{{error}}",
+      "keywordSets": "關鍵字集",
+      "setName": "關鍵字集 {{number}}",
+      "editSets": "編輯關鍵字集…",
+      "setShortcut": "目前關鍵字集的第 {{number}} 個關鍵字",
+      "undo": {
+        "added_other": "已為 {{count}} 張照片加入 {{name}}",
+        "removed_other": "已從 {{count}} 張照片移除 {{name}}",
+        "remove_other": "從 {{count}} 張照片移除 {{name}}",
+        "painted_other": "關鍵字噴塗 · {{name}}：{{count}} 張照片"
+      },
+      "sets": {
+        "title": "關鍵字集",
+        "name": "關鍵字集名稱",
+        "newSet": "新增關鍵字集",
+        "deleteSet": "刪除關鍵字集",
+        "slot": "關鍵字 {{number}}",
+        "clear": "清除",
+        "save": "儲存",
+        "cancel": "取消"
+      }
+    },
+    "smartAlbum": {
+      "save": "儲存為智慧相簿",
+      "newTitle": "新增智慧相簿",
+      "editTitle": "編輯智慧相簿",
+      "namePlaceholder": "智慧相簿名稱",
+      "rules": "規則",
+      "query": "查詢",
+      "queryOnly": "此查詢無法以規則顯示",
+      "addRule": "新增規則",
+      "addGroup": "新增群組",
+      "removeRule": "移除規則",
+      "removeGroup": "移除群組",
+      "clearValue": "清除",
+      "and": "至",
+      "create": "建立",
+      "saveChanges": "儲存",
+      "cancel": "取消",
+      "matches_other": "{{count}} 張照片符合",
+      "goToFolder": "前往資料夾",
+      "match": {
+        "all": "符合全部",
+        "any": "符合任一",
+        "none": "全部不符合"
+      },
+      "fields": {
+        "rating": "星等",
+        "flag": "標記",
+        "label": "色彩標籤",
+        "kw": "關鍵字",
+        "taken": "拍攝日期",
+        "edited": "編輯",
+        "added": "加入圖庫",
+        "camera": "相機",
+        "lens": "鏡頭",
+        "iso": "ISO",
+        "aperture": "光圈",
+        "shutter": "快門速度",
+        "focal": "焦距",
+        "type": "類型",
+        "ext": "副檔名",
+        "name": "檔案名稱",
+        "folder": "資料夾",
+        "title": "標題",
+        "caption": "說明",
+        "text": "任何文字",
+        "dur": "長度",
+        "fps": "影格速率",
+        "city": "城市",
+        "country": "國家/地區",
+        "dup": "有重複項目"
+      },
+      "ops": {
+        "is": "是",
+        "isNot": "不是",
+        "atLeast": "至少為",
+        "atMost": "至多為",
+        "above": "大於",
+        "below": "小於",
+        "between": "介於",
+        "before": "早於",
+        "after": "晚於",
+        "inLast": "在最近",
+        "contains": "包含",
+        "notContains": "不包含",
+        "isEmpty": "沒有",
+        "isNotEmpty": "有",
+        "never": "從未",
+        "ever": "任何時候"
+      },
+      "values": {
+        "pick": "留用",
+        "reject": "已拒絕",
+        "none": "無",
+        "raw": "RAW",
+        "jpeg": "JPEG",
+        "photo": "照片",
+        "video": "影片",
+        "project": "專案",
+        "yes": "是",
+        "no": "否"
+      },
+      "units": {
+        "d": "天",
+        "w": "週",
+        "m": "個月",
+        "y": "年"
+      },
+      "quick": {
+        "unedited": "未編輯",
+        "noKeywords": "無關鍵字"
+      }
+    },
+    "importCatalog": {
+      "title": {
+        "lightroom": "從 Lightroom 匯入",
+        "darktable": "從 darktable 匯入",
+        "digikam": "從 digiKam 匯入",
+        "captureone": "從 Capture One 匯入"
+      },
+      "menu": {
+        "anotherApp": "從其他應用程式匯入…"
+      },
+      "fileTypes": {
+        "lightroom": "Lightroom 目錄",
+        "darktable": "darktable 圖庫",
+        "digikam": "digiKam 資料庫",
+        "captureone": "Capture One 工作階段或目錄"
+      },
+      "reading": {
+        "catalog": "正在讀取目錄…",
+        "library": "正在讀取圖庫…",
+        "database": "正在讀取資料庫…",
+        "session": "正在讀取工作階段…"
+      },
+      "failed": {
+        "catalog": "無法讀取目錄：{{error}}",
+        "library": "無法讀取圖庫：{{error}}",
+        "database": "無法讀取資料庫：{{error}}",
+        "session": "無法讀取工作階段：{{error}}"
+      },
+      "empty": {
+        "catalog": "此目錄中沒有照片",
+        "library": "此圖庫中沒有照片",
+        "database": "此資料庫中沒有照片",
+        "session": "此工作階段中沒有照片"
+      },
+      "counts": {
+        "roots": "圖庫資料夾",
+        "foldersNotFound": "找不到的圖庫資料夾",
+        "images": "照片",
+        "notFound": "磁碟上找不到的照片",
+        "virtualCopies": "虛擬拷貝",
+        "rated": "已評星",
+        "picks": "留用",
+        "rejects": "已拒絕",
+        "labeled": "色彩標籤",
+        "withText": "有標題或說明",
+        "withKeywords": "有關鍵字",
+        "withGps": "有 GPS",
+        "withDevelop": "有編輯",
+        "keywords": "關鍵字",
+        "albums": "相簿",
+        "groups": "群組",
+        "smartAlbums": "智慧相簿",
+        "smartAsAlbums": "以一般相簿保留的智慧相簿"
+      },
+      "startFromEdits": "從 Lightroom 的編輯開始",
+      "startFromEditsTooltip": "尚未在 RapidRAW 中編輯的照片會從其 Lightroom 編輯開始，包括裁切和拉直。遮色片、污點移除、鏡頭校正和相機描述檔不會轉換。",
+      "warnings_other": "{{count}} 個警告",
+      "import": "匯入",
+      "cancel": "取消",
+      "heading": "從其他應用程式匯入",
+      "choose": {
+        "lightroom": "選擇目錄…",
+        "darktable": "選擇圖庫…",
+        "digikam": "選擇資料庫…",
+        "captureone": "選擇目錄或工作階段…"
+      },
+      "done": "匯入已完成。",
+      "doneDetail": "照片：{{photos}} · 相簿：{{albums}} · 新關鍵字：{{keywords}}",
+      "showPhotos": "顯示照片",
+      "synced_other": "已套用來自 {{name}} 的 {{count}} 項變更",
+      "keepSynced": "與 Lightroom 保持同步",
+      "keepSyncedTooltip": "只要 Lightroom 關閉了此目錄，RapidRAW 就會讀取其中的變更。在 Lightroom 中安裝 RapidRAW 外掛程式後，這裡所做的變更也會寫回目錄。"
+    },
+    "navigator": {
+      "sections": {
+        "library": "圖庫",
+        "keywords": "關鍵字",
+        "browseBy": "瀏覽方式"
+      },
+      "views": {
+        "all": "所有照片",
+        "recentlyAdded": "最近新增",
+        "quick": "快速相簿",
+        "recentlyEdited": "最近編輯",
+        "offline": "離線"
+      },
+      "facets": {
+        "dates": "日期",
+        "cameras": "相機",
+        "lenses": "鏡頭",
+        "places": "地點",
+        "types": "檔案類型"
+      },
+      "targetAlbum": "目標相簿",
+      "folderState": {
+        "scanning": "正在掃描"
+      },
+      "synonyms": "同義詞：{{list}}",
+      "menu": {
+        "addToLibrary": "新增至圖庫",
+        "rescan": "重新掃描",
+        "setTargetAlbum": "設為目標相簿",
+        "addToTarget": "新增至 {{name}}",
+        "showPhotos": "顯示照片",
+        "addToFilter": "新增至篩選",
+        "assignToSelection_other": "指派給所選的 {{count}} 張照片",
+        "newKeyword": "新增關鍵字",
+        "newKeywordHere": "在此新增關鍵字…",
+        "renameKeyword": "重新命名關鍵字…",
+        "editSynonyms": "編輯同義詞…",
+        "mergeInto": "合併至",
+        "mergeHere": "合併至此",
+        "moveTo": "移動到",
+        "topLevel": "最上層",
+        "exportRules": "匯出規則",
+        "includeOnExport": "匯出時包含",
+        "exportParents": "匯出上層關鍵字",
+        "exportSynonyms": "匯出同義詞",
+        "private": "私人",
+        "deleteKeyword": "刪除關鍵字",
+        "deleteItems_other": "刪除 {{count}} 個項目",
+        "undoAction": "復原：{{action}}",
+        "redoAction": "重做：{{action}}"
+      },
+      "modals": {
+        "newKeyword": "新增關鍵字",
+        "renameKeyword": "重新命名關鍵字",
+        "editSynonyms": "{{name}} 的同義詞",
+        "keywordPlaceholder": "關鍵字名稱",
+        "synonymPlaceholder": "同義詞"
+      },
+      "undo": {
+        "undone": "已復原：{{action}}",
+        "redone": "已重做：{{action}}",
+        "redo": "重做",
+        "deleted": "已刪除 {{name}}",
+        "merged": "已將 {{name}} 合併至 {{target}}",
+        "removedFolder": "已從圖庫中移除 {{name}}",
+        "addedToAlbum_other": "已將 {{count}} 張照片新增至 {{name}}"
+      },
+      "actions": {
+        "addToAlbum_other": "將 {{count}} 張照片新增至 {{name}}",
+        "removeFromAlbum_other": "從 {{name}} 移除 {{count}} 張照片",
+        "assignKeyword_other": "將 {{name}} 指派給 {{count}} 張照片",
+        "moveFiles_other": "將 {{count}} 個檔案移動到 {{name}}",
+        "copyFiles_other": "將 {{count}} 個檔案複製到 {{name}}",
+        "create": "建立 {{name}}",
+        "rename": "重新命名 {{name}}",
+        "changeIcon": "變更 {{name}} 的圖示",
+        "move": "移動 {{name}}",
+        "copy": "複製 {{name}}",
+        "delete": "刪除 {{name}}",
+        "edit": "編輯 {{name}}",
+        "addFolder": "將 {{name}} 新增至圖庫",
+        "removeFolder": "從圖庫中移除 {{name}}",
+        "merge": "將 {{name}} 合併至 {{target}}",
+        "rating_other": "變更 {{count}} 張照片的評分",
+        "flag_other": "變更 {{count}} 張照片的標記",
+        "colorLabel_other": "變更 {{count}} 張照片的顏色標籤"
+      },
+      "cancelJob": "取消",
+      "failed": "無法完成：{{err}}",
+      "cantMoveFolder": "無法將 {{name}} 移動到此處",
+      "photoOffline": "此照片處於離線狀態。"
+    },
+    "duplicates": {
+      "title": "重複項目",
+      "menu": {
+        "find": "尋找重複項目…",
+        "clear": "清除結果"
+      },
+      "none": "{{name}} 中沒有重複項目",
+      "found_other": "{{name}} 中有 {{count}} 組重複項目",
+      "show": "顯示",
+      "groups_other": "{{count}} 組",
+      "photos_other": "{{count}} 張照片",
+      "keep": "保留",
+      "reject": "拒絕",
+      "keepTooltip": "將這張照片標記為留用，並將群組中的其他照片標記為已拒絕",
+      "actions": {
+        "keep": "保留 {{name}}",
+        "reject": "拒絕 {{name}}"
+      },
+      "allResolved": "此檢視中已沒有重複項目",
+      "selectionName_other": "所選的 {{count}} 張照片",
+      "search": {
+        "yes": "有重複項目",
+        "no": "無重複項目"
+      }
+    },
+    "review": {
+      "culling": "篩選",
+      "reasons": {
+        "fingerprint": "相同檔案",
+        "capture": "同一次拍攝",
+        "similar": "相似照片",
+        "blurry": "模糊影像",
+        "closedEyes": "閉眼"
+      },
+      "best": "最佳",
+      "score": "評分：{{score}}",
+      "sharpness": "銳度：{{sharpness}}",
+      "rejectSuggested_other": "拒絕 {{count}} 張建議的照片",
+      "allReviewed": "此檢視中已沒有需要檢查的照片"
     }
   },
   "masks": {
@@ -1650,15 +2063,6 @@
       "text": "文字",
       "rectangle": "矩形",
       "pen": "鋼筆"
-    }
-  },
-  "menus": {
-    "tagging": {
-      "addTagTooltip": "新增標籤",
-      "noTags": "未新增標籤",
-      "placeholder": "新增標籤...",
-      "removeTooltip": "移除標籤 \"{{tag}}\"",
-      "shortcutsHeading": "快捷方式"
     }
   },
   "modals": {
@@ -1729,6 +2133,7 @@
         "pixelate": "像素化",
         "presence": "質感",
         "relight": "重新打光",
+        "shakeReduction": "防手震修復",
         "sharpness": "銳度",
         "transformRotation": "變換與旋轉",
         "vignette": "暗角",
@@ -1757,6 +2162,44 @@
       "placeholder": "輸入組名稱..."
     },
     "culling": {
+      "blurLevels": {
+        "high": "也標記略微發軟的照片",
+        "low": "僅明顯模糊的照片",
+        "medium": "模糊和失焦的照片"
+      },
+      "cancel": "取消",
+      "close": "關閉",
+      "cullingFailed": "篩選失敗",
+      "detectClosedEyes": "標記閉眼",
+      "detectClosedEyesDesc": "尋找有人眨眼的照片。使用人臉 AI 模型，因此篩選耗時更長。",
+      "downloadingModel": "正在下載人臉 AI 模型…",
+      "failedNote_one": "{{count}} 張照片無法分析，已略過。",
+      "failedNote_other": "{{count}} 張照片無法分析，已略過。",
+      "filterBlurry": "過濾模糊影像",
+      "filterBlurryDesc": "尋找沒有任何清晰對焦區域的照片。",
+      "groupSimilar": "分組相似影像",
+      "groupSimilarDesc": "將連拍和同一時刻的重複拍攝歸為一組，並挑選最佳的一張。",
+      "noIssuesDesc": "無需清理：未發現重複、模糊照片或閉眼。",
+      "progressCount": "{{current}} / {{total}}",
+      "protectedNote": "已留用的照片和評分 2 星以上的照片永遠不會被建議移除。",
+      "sensitivity": {
+        "high": "高",
+        "low": "低",
+        "medium": "中"
+      },
+      "similarityLevels": {
+        "high": "也歸組構圖略有變化的照片",
+        "low": "僅幾乎相同的照片",
+        "medium": "同一時刻的照片"
+      },
+      "stage": {
+        "analyzing": "正在分析照片…",
+        "grouping": "正在歸組相似照片…",
+        "preparing": "正在準備人臉偵測…"
+      },
+      "startCulling": "開始篩選",
+      "starting": "啟動中...",
+      "title": "篩選影像",
       "actionDelete": "移至垃圾桶",
       "actionRateZero": "將評分設為 1 星",
       "actionReject": "標記為已拒絕",
@@ -1766,27 +2209,18 @@
       "blurryImagesTab": "模糊影像",
       "blurThreshold": "模糊臨界值",
       "blurThresholdDesc": "標記銳度評分低於臨界值的影像",
-      "cancel": "取消",
-      "close": "關閉",
-      "cullingFailed": "篩選失敗",
       "cullingSuggestions": "篩選建議",
       "done": "完成",
       "duplicatesHeader": "重複項（{{count}}）",
       "duplicatesHeader_one": "重複項（{{count}}）",
       "duplicatesHeader_other": "重複項（{{count}}）",
-      "filterBlurry": "過濾模糊影像",
       "groupHeader": "第 {{index}} 組",
-      "groupSimilar": "分組相似影像",
-      "noIssuesDesc": "所有影像似乎都是唯一且清晰的。",
       "noIssuesFound": "未發現問題！",
       "score": "評分：{{score}}",
       "sharpness": "銳度：{{sharpness}}",
       "similarGroupsTab": "相似組",
       "similarityThreshold": "相似度臨界值",
       "similarityThresholdDesc": "臨界值低時只會將完全重複的影像分組，臨界值高時也會將近似重複的影像分組",
-      "startCulling": "開始篩選",
-      "starting": "啟動中...",
-      "title": "篩選影像",
       "aiHint": "AI scores blend image quality with the content tags from background AI indexing.",
       "aiScore": "AI: {{score}}",
       "aiTags": "Tags",
@@ -2161,34 +2595,35 @@
       },
       "title": "滑鼠控制",
       "zoom": "縮放速度倍率",
-      "zoomClick": "縮放照片至 100%",
-      "zoomClickDesc": "按一下時縮放至 100%",
+      "zoomClick": "按一下時縮放至 100%",
       "zoomClickInfo": "按一下照片會直接縮放至 100%，以檢查清晰度與雜訊。關閉時，按一下會逐步放大。",
-      "zoomDesc": "使用滾輪或捏合手勢時畫布縮放的速度。"
+      "zoomDesc": "使用滾輪或捏合手勢時畫布縮放的速度。",
+      "zoomClickDesc": "按一下時縮放至 100%"
     },
     "data": {
-      "aiTags": "清除 AI 標籤",
-      "aiTagsDesc": "從根資料夾中的照片移除 AI 標籤。你自行加入的標籤會保留。",
-      "allTags": "清除所有標籤",
-      "allTagsDesc": "從根資料夾中的照片移除所有標籤。顏色標籤會保留。",
+      "aiTags": "從所有照片移除 AI 關鍵字",
+      "aiTagsDesc": "從圖庫資料夾中的照片移除 AI 關鍵字。你自行加入的關鍵字會保留。",
+      "allTags": "從所有照片移除所有關鍵字…",
+      "allTagsDesc": "從圖庫資料夾中的照片移除所有關鍵字。顏色標籤會保留。",
       "clear": "清除",
       "delete": "刪除",
       "deleteEdits": "刪除所有編輯",
-      "deleteEditsDesc": "刪除根資料夾中的所有 .rrdata 附屬檔案。此操作無法復原。",
+      "deleteEditsDesc": "刪除圖庫資料夾中的所有 .rrdata 附屬檔案。此操作無法復原。",
       "libraryAndWorkspace": "圖庫與工作區",
       "limit": "上限",
       "modals": {
         "aiDenoiseMessage": "確定要清除 AI 降噪快取嗎？\n\n啟用 AI 降噪的影像需要重新降噪，每張影像可能需要數分鐘。",
         "aiMapsMessage": "確定要清除深度與法線貼圖嗎？\n\n使用鏡頭模糊、霧效或重新打光的影像會在下次開啟時重新產生貼圖。",
-        "aiMessage": "您確定要從所有活動根資料夾中的所有影像中移除所有 AI 生成的標籤嗎？\n\n這不會影響使用者新增的標籤。此操作無法復原。",
+        "aiMessage": "要從圖庫資料夾中的所有照片移除 AI 關鍵字嗎？\n\n你自行加入的關鍵字會保留。此操作無法復原。",
         "aiUpscaleMessage": "確定要清除 RapidRes 快取嗎？\n\n啟用 RapidRes 的影像需要重新放大。",
-        "allMessage": "您確定要從所有活動根資料夾中的所有影像中移除所有 AI 生成和使用者新增的標籤嗎？\n\n此操作無法復原。",
+        "aiShakeReductionMessage": "確定要清除防手震修復快取嗎？\n\n啟用防手震修復的影像需要重新處理。",
+        "allMessage": "要從圖庫資料夾中的所有照片移除所有關鍵字（包括你自行加入的）嗎？\n\n此操作無法復原。",
         "cacheMessage": "您確定要清除縮圖快取嗎？\n\n所有縮圖將需要重新生成，對於大型資料夾可能會很慢。",
-        "confirmAiTitle": "確認刪除 AI 標籤",
-        "confirmAllTitle": "確認刪除所有標籤",
+        "confirmAiTitle": "移除 AI 關鍵字？",
+        "confirmAllTitle": "移除所有關鍵字？",
         "confirmClear": "清除",
-        "confirmClearAi": "清除 AI 標籤",
-        "confirmClearAll": "清除所有標籤",
+        "confirmClearAi": "移除 AI 關鍵字",
+        "confirmClearAll": "移除所有關鍵字",
         "confirmDeleteAllEdits": "刪除所有編輯",
         "confirmResetLayout": "重設版面配置",
         "confirmResetLayoutTitle": "重設工作區版面配置",
@@ -2197,7 +2632,7 @@
         "metadataMessage": "確定要清除中繼資料快取嗎？\n\n瀏覽時會重新從檔案讀取中繼資料。",
         "modelsMessage": "確定要移除已下載的 AI 模型嗎？\n\n下次使用 AI 功能時會重新下載。",
         "resetLayoutMessage": "確定要重設工作區版面配置嗎？所有停靠的面板、寬度和切換器位置都將還原為預設值。",
-        "sidecarMessage": "您確定要刪除所有附屬檔案嗎？\n\n這將永久刪除所有活動根資料夾及其子資料夾中所有影像的所有編輯資料。",
+        "sidecarMessage": "您確定要刪除所有附屬檔案嗎？\n\n這將永久刪除所有圖庫資料夾及其子資料夾中所有影像的所有編輯資料。",
         "videoProxiesMessage": "確定要清除影片代理嗎？\n\n使用代理時會重新建立。",
         "videoReversedMessage": "確定要清除倒轉片段嗎？\n\n倒轉片段會在下次使用時重新準備。",
         "videoAnalysisMessage": "確定要清除影片分析嗎？\n\n穩定、逐影格跟隨的 AI 遮色片、節拍和膠片條都需要重新分析。",
@@ -2205,19 +2640,21 @@
       },
       "noFolders": "未選擇資料夾",
       "refresh": "重新整理",
+      "remove": "移除",
       "reset": "重設",
       "resetLayoutDesc": "將面板停靠區、尺寸和切換器還原為預設的版面配置。",
       "resetLayoutTitle": "重設工作區版面配置",
       "show": "顯示",
       "statuses": {
         "aiDenoiseSuccess": "AI 降噪快取已成功清除。",
-        "aiSuccess": "{{count}} 個檔案已更新。AI 標籤已移除。",
-        "aiSuccess_one": "{{count}} 個檔案已更新。AI 標籤已移除。",
-        "aiSuccess_other": "{{count}} 個檔案已更新。AI 標籤已移除。",
+        "aiShakeReductionSuccess": "防手震修復快取已成功清除。",
+        "aiSuccess": "已更新 {{count}} 張照片。AI 關鍵字已移除。",
+        "aiSuccess_one": "已更新 {{count}} 張照片。AI 關鍵字已移除。",
+        "aiSuccess_other": "已更新 {{count}} 張照片。AI 關鍵字已移除。",
         "aiUpscaleSuccess": "RapidRes 快取已成功清除。",
-        "allSuccess": "{{count}} 個檔案已更新。所有非顏色標籤已移除。",
-        "allSuccess_one": "{{count}} 個檔案已更新。所有非顏色標籤已移除。",
-        "allSuccess_other": "{{count}} 個檔案已更新。所有非顏色標籤已移除。",
+        "allSuccess": "已更新 {{count}} 張照片。所有關鍵字已移除。",
+        "allSuccess_one": "已更新 {{count}} 張照片。所有關鍵字已移除。",
+        "allSuccess_other": "已更新 {{count}} 張照片。所有關鍵字已移除。",
         "cacheSuccess": "縮圖快取已成功清除。",
         "cleared": "已成功清除。",
         "layoutResetSuccess": "工作區版面配置已重設為預設值。",
@@ -2232,6 +2669,8 @@
         "aiMapsDesc": "用於鏡頭模糊、霧效和重新打光。",
         "aiUpscale": "RapidRes",
         "aiUpscaleDesc": "快取的 RapidRes 2 倍放大結果。",
+        "aiShakeReduction": "防手震修復",
+        "aiShakeReductionDesc": "快取的防手震修復結果。",
         "immich": "Immich",
         "immichDesc": "已下載的原始檔。達到上限時會先刪除最舊的；你的編輯會保留。",
         "logs": "記錄檔",
@@ -2259,20 +2698,16 @@
       "totalUsed": "RapidRAW 在此裝置上使用了 {{size}}。"
     },
     "general": {
+      "checkForUpdates": "檢查更新",
+      "checkForUpdatesDesc": "開啟啟動畫面時從 GitHub 查詢最新版本。",
       "createXmp": "建立缺失的 XMP 檔案",
-      "createXmpDesc": "為沒有 XMP 檔案的照片寫入一個，讓其他應用程式也能看到評分、顏色標籤和標籤。",
-      "createXmpMissing": "缺失時建立 XMP",
+      "createXmpDesc": "為沒有 XMP 檔案的照片寫入一個，讓其他應用程式也能看到評分、色彩標籤和關鍵字。",
       "displayEditIcon": "顯示編輯圖示",
       "displayEditIconDesc": "在圖庫中以圖示標記已編輯的照片。",
-      "enableFocusMode": "啟用專注模式",
-      "enableNeutralGreyCanvas": "啟用中性灰背景",
-      "enableOsTitlebar": "啟用系統標題欄",
-      "enableToolFocusMode": "啟用工具專注模式",
-      "enableXmpSync": "啟用 XMP 同步",
       "focusMode": "專注模式",
       "focusModeDesc": "開啟一個面板時關閉其他面板。",
       "folderImageCounts": "資料夾影像計數",
-      "folderImageCountsDesc": "在資料夾樹中將游標停在資料夾上時顯示。",
+      "folderImageCountsDesc": "將游標停在「來源」面板上時，顯示在資料夾、相簿和關鍵字旁。",
       "font": "字型",
       "fontDesc": "介面的字型。",
       "hideCollapsedPanels": "隱藏折疊的面板",
@@ -2282,7 +2717,6 @@
       "neutralGreyCanvas": "中性灰畫布",
       "neutralGreyCanvasDesc": "無論使用哪種主題，都在中性灰背景上顯示照片，方便判斷色彩與曝光。",
       "poppins": "Poppins",
-      "showImageCounts": "顯示影像計數",
       "system": "系統預設",
       "theme": "主題",
       "themeDesc": "介面的配色。",
@@ -2295,7 +2729,14 @@
       "uiScaleDesc": "不受系統顯示縮放影響。精簡尺寸可在小螢幕上顯示更多內容。",
       "uiScaleLarge": "大",
       "xmpSync": "XMP 後設資料同步",
-      "xmpSyncDesc": "將評分、顏色標籤和標籤與 XMP 附屬檔案同步。",
+      "xmpSyncDesc": "將評分、色彩標籤和關鍵字與 XMP 附屬檔案同步。",
+      "createXmpMissing": "缺失時建立 XMP",
+      "enableFocusMode": "啟用專注模式",
+      "enableNeutralGreyCanvas": "啟用中性灰背景",
+      "enableOsTitlebar": "啟用系統標題欄",
+      "enableToolFocusMode": "啟用工具專注模式",
+      "enableXmpSync": "啟用 XMP 同步",
+      "showImageCounts": "顯示影像計數",
       "showEditIcon": "在已編輯的縮圖上顯示"
     },
     "keybinds": {
@@ -2312,6 +2753,7 @@
         "copy_adjustments": "複製選中的調整",
         "copy_files": "複製選中的檔案",
         "copy_image_path": "複製所選圖片的路徑",
+        "cull_remove": "從篩選比較中移除",
         "cycle_zoom": "迴圈縮放",
         "delete_rejected": "刪除已拒絕的檔案",
         "delete_selected": "刪除選中的檔案",
@@ -2426,7 +2868,8 @@
         "video_panel_inspector": "切換檢閱器面板",
         "video_panel_effects": "切換標題與轉場面板",
         "video_panel_captions": "切換字幕面板",
-        "video_panel_mixer": "切換音訊混合器面板"
+        "video_panel_mixer": "切換音訊混合器面板",
+        "toggle_history": "切換歷史記錄面板"
       },
       "tips": {
         "cycle_zoom": "在適應、2倍適應和 100% 之間切換。",
@@ -2478,6 +2921,7 @@
           "feature3": "更簡潔、更專注的介面"
         },
         "cloud": {
+          "description": "透過訂閱在 RapidRAW 伺服器上執行生成式編輯。不需設定或高階 GPU，即可獲得與自行架設相同的結果，同時也能支持本專案。",
           "signedIn": {
             "active": "雲端訂閱已啟用",
             "inactive": "無有效訂閱",
@@ -2499,7 +2943,6 @@
           },
           "title": "雲端服務",
           "tooltip": "透過訂閱在 RapidRAW 伺服器上執行生成式編輯。不需設定或高階 GPU，即可獲得與自行架設相同的結果，同時也能支持本專案。",
-          "description": "透過訂閱在 RapidRAW 伺服器上執行生成式編輯。",
           "feature1": "最大便利，無需設定",
           "feature2": "與自託管相同的結果",
           "feature3": "無需強大硬體"
@@ -2507,13 +2950,13 @@
         "connector": {
           "address": "AI 聯結器地址",
           "addressDesc": "正在執行的 AI Connector 的位址和連接埠。",
+          "description": "使用你自己的 ComfyUI 伺服器進行生成式編輯和自訂工作流程。免費，但需要效能足夠的 GPU 和正在執行的 ComfyUI。",
           "failed": "連線失敗。",
           "success": "連線成功！",
           "test": "測試",
           "testing": "測試中...",
           "title": "自託管（RapidRAW AI 聯結器）",
           "tooltip": "使用你自己的 ComfyUI 伺服器進行生成式編輯和自訂工作流程。免費，但需要效能足夠的 GPU 和正在執行的 ComfyUI。",
-          "description": "使用你自己的 ComfyUI 伺服器進行生成式編輯和自訂工作流程。",
           "feature1": "使用您自己的 ComfyUI 實例",
           "feature2": "免費的進階生成式編輯",
           "feature3": "自定義工作流選擇"
@@ -2522,8 +2965,8 @@
           "description": "在這台電腦上執行遮色片、標籤和簡單的生成式取代。",
           "gpuAcceleration": "GPU 加速",
           "gpuAccelerationDesc": "在顯示卡上執行降噪、遮色片、深度圖和標籤。如果 AI 功能當機或結果異常，請關閉此選項。",
-          "gpuAccelerationLabel": "為 AI 模型使用 GPU",
           "title": "內建 AI",
+          "gpuAccelerationLabel": "為 AI 模型使用 GPU",
           "feature1": "AI 遮色片（主體、天空、前景）",
           "feature2": "自動影像標籤",
           "feature3": "簡單的本機生成式替換"
@@ -2537,9 +2980,8 @@
         },
         "title": "生成式 AI"
       },
-      "alwaysDecodeRaw": "始終解碼 RAW",
+      "alwaysDecodeRaw": "始終為縮圖解碼 RAW",
       "alwaysDecodeRawDesc": "為縮圖解碼 RAW 檔案，而不是使用內嵌的 JPEG。如果縮圖與開啟的照片不同，請開啟此選項。",
-      "alwaysDecodeRawLabel": "始終為縮圖解碼 RAW",
       "backend": "處理後端",
       "backendDesc": "用於處理的圖形 API。除非其他選項能解決當機問題，否則請保持「自動」。",
       "backendFallback": "{{failed}} 在此 GPU 上啟動時當機，因此暫時使用 {{using}}。",
@@ -2575,26 +3017,26 @@
         "addCamera": "新增相機…",
         "applyToNonRaw": "同時套用於非 RAW 檔案",
         "applyToNonRawDesc": "包括 JPEG、TIFF 和 PNG。相機直出的 JPEG 通常已經過處理，預設值可能會導致處理過度。",
-        "autoLensCorrection": "自動鏡頭校正",
         "autoLensCorrectionDesc": "依據每張照片中繼資料中的鏡頭描述檔，校正變形、色差與暗角。",
         "cameraDefaults": "依相機設定預設值",
         "cameraDefaultsDesc": "這些相機拍攝的照片使用各自的預設集；其他相機使用預設預設集。",
         "cameraPresetMissing": "所選預設集已被刪除，因此此相機使用預設預設集。",
         "description": "設定預設值後，RAW 縮圖會重新算繪而不使用內嵌預覽，因此首次載入較慢。",
-        "lensCorrection": "鏡頭校正",
+        "lensCorrection": "自動鏡頭校正",
         "noCamerasFound": "在開啟的資料夾中找不到其他相機。",
         "noPreset": "無（中性）",
         "preset": "預設預設集",
         "presetMissing": "所選預設集已被刪除，因此未編輯的照片使用中性值。",
         "removeCamera": "移除相機",
         "sameAsAllCameras": "與所有相機相同",
-        "scope": "套用於",
         "sliderReset": "滑桿重置",
         "sliderResetDefaults": "預設調整",
         "sliderResetDesc": "按兩下或在快速編輯中重設滑桿時恢復的值。遮色片滑桿一律重設為中性值。",
         "sliderResetNeutral": "中性值",
         "title": "預設調整",
         "presetTooltip": "套用於未編輯的照片，並供「重置調整」使用。遮色片、裁切與變形只適合建立它們的照片，因此會被略過。",
+        "autoLensCorrection": "自動鏡頭校正",
+        "scope": "套用於",
         "presetDesc": "套用於未編輯的照片，並供「重置調整」使用。"
       },
       "display": {
@@ -2616,7 +3058,6 @@
         "remove": "移除",
         "title": "在其他程式中編輯"
       },
-      "enableLivePreviews": "啟用即時預覽",
       "ffmpeg": "FFmpeg",
       "ffmpegDesc": "解碼和編碼影片與音訊。RapidRAW 內建一份副本。",
       "ffmpegBundledDesc": "影片使用內建的 FFmpeg {{version}}。",
@@ -2638,7 +3079,6 @@
       "images": "張影像",
       "linuxCompat": "Linux 相容模式",
       "linuxCompatDesc": "規避導致視窗空白的 GPU 驅動程式錯誤。X11 上的 Nvidia 已自動套用此方案。",
-      "linuxCompatLabel": "啟用相容模式",
       "livePreviewQuality": "即時預覽品質",
       "livePreviewQualityDesc": "拖曳滑桿時的解析度與壓縮。「效能優先」反應更快。",
       "livePreviews": "即時互動式預覽",
@@ -2649,7 +3089,6 @@
         "dynamic": "動態",
         "static": "固定解析度"
       },
-      "nativeDpi": "以原生 DPI 渲染",
       "preprocessing": {
         "appleRaw9": "Apple RAW 9 引擎",
         "appleRaw9Desc": "使用 Apple 的 Core Image 解碼，可在神經網路引擎上降噪，但速度較慢。需要 macOS 27 和支援的相機；其他檔案使用內建解碼器。",
@@ -2659,24 +3098,33 @@
         "baselineExposureAmount": "基礎量",
         "baselineExposureAmountDesc": "加到 RAW 檔案的曝光量。darktable 使用 +0.7 EV。",
         "baselineExposureDesc": "將 RAW 檔案提亮一個固定值；如有 DNG BaselineExposure 標籤，則使用該標籤的值。",
+        "captureSharpening": "擷取銳化",
+        "captureSharpeningDesc": "還原 RAW 檔案中因鏡頭、感光元件與去馬賽克而損失的細節。",
         "colorNr": "基礎顏色降噪",
         "colorNrDesc": "在 RAW 處理流程早期去除彩色雜訊。",
         "defaultNonRawTonemapper": "預設非 RAW 色調映射",
         "defaultNonRawTonemapperDesc": "用於所有非 RAW 影像的色調映射。",
         "defaultRawTonemapper": "預設 RAW 色調映射",
         "defaultRawTonemapperDesc": "用於所有 RAW 檔案的色調映射。",
-        "enableAppleRaw9": "對 RAW 檔案使用 Apple RAW 9",
-        "enableBaselineExposure": "對 RAW 檔案套用基礎曝光",
-        "enableHighlightPreservation": "補償相機的高光保護模式",
-        "enableHotPixels": "移除熱像素與壞點",
-        "enablePreprocessingNonRaws": "對非 RAW 影像啟用",
-        "enableTonemapperOverride": "啟用色調映射覆蓋",
         "highlightPreservation": "高光保護補償",
         "highlightPreservationDesc": "恢復由富士 DR200/DR400 或 Nikon 動態 D-Lighting 等模式降低的曝光。",
         "highlightRecovery": "RAW 亮部恢復",
         "highlightRecoveryDesc": "控制從 RAW 檔案的裁剪亮部中恢復細節的程度。較高的值可恢復更多細節，但可能引入紫色偽影。",
         "hotPixels": "熱像素移除",
         "hotPixelsDesc": "修復 RAW 檔案中感光元件的熱像素、卡住像素與壞點。僅替換孤立的像素，因此星星會被保留。",
+        "title": "影像預處理",
+        "tonemapperOptions": {
+          "agx": "AgX",
+          "basic": "基礎"
+        },
+        "tonemapperOverride": "全域色調映射覆蓋",
+        "tonemapperOverrideDesc": "對所有影像使用同一個色調映射器，並隱藏調整面板中的色調映射器切換開關。",
+        "enableAppleRaw9": "對 RAW 檔案使用 Apple RAW 9",
+        "enableBaselineExposure": "對 RAW 檔案套用基礎曝光",
+        "enableHighlightPreservation": "補償相機的高光保護模式",
+        "enableHotPixels": "移除熱像素與壞點",
+        "enablePreprocessingNonRaws": "對非 RAW 影像啟用",
+        "enableTonemapperOverride": "啟用色調映射覆蓋",
         "linearOptions": {
           "auto": "自動",
           "gamma": "應用 Gamma",
@@ -2684,14 +3132,7 @@
           "skip_calib": "跳過校準"
         },
         "linearRaw": "線性 RAW 處理",
-        "linearRawDesc": "修復某些 DNG 檔案中的色偏或粉紅色調。",
-        "title": "影像預處理",
-        "tonemapperOptions": {
-          "agx": "AgX",
-          "basic": "基礎"
-        },
-        "tonemapperOverride": "全域色調映射覆蓋",
-        "tonemapperOverrideDesc": "對所有影像使用同一個色調映射器，並隱藏調整面板中的色調映射器切換開關。"
+        "linearRawDesc": "修復某些 DNG 檔案中的色偏或粉紅色調。"
       },
       "previewRes": "預覽解析度",
       "previewResDesc": "預覽的最大尺寸。數值越低越快。",
@@ -2724,36 +3165,47 @@
       "wgpuDescAndroid": "Android 上無法使用。",
       "wgpuDescLinuxExperimental": "在 Linux 上為實驗性功能，可能不穩定。",
       "wgpuDescLinuxX11": "在 X11 上無法使用。",
-      "wgpuLabel": "啟用直接 WGPU 渲染",
       "workerThreads": "縮圖工作執行緒數",
       "workerThreadsDesc": "執行緒越多，資料夾載入越快，但會佔用更多 CPU 和記憶體。",
       "wgpuDesc": "直接在 GPU 上繪製預覽，而不經過網頁檢視，以獲得更快的即時預覽。",
+      "alwaysDecodeRawLabel": "始終為縮圖解碼 RAW",
+      "enableLivePreviews": "啟用即時預覽",
+      "linuxCompatLabel": "啟用相容模式",
+      "nativeDpi": "以原生 DPI 渲染",
+      "wgpuLabel": "啟用直接 WGPU 渲染",
       "thumbnailRes": "縮圖解析度",
       "thumbnailResDesc": "確定生成的相簿縮圖的解析度。較高的值可在載入時產生更清晰的影像。",
       "wgpuDescRecommended": "繞過瀏覽器編碼，實現即時回應的即時預覽。強烈推薦以獲得最佳效能。"
     },
     "tagging": {
-      "addCustomPlaceholder": "新增自定義 AI 標籤（逗號分隔）...",
-      "addCustomTooltip": "新增 AI 標籤",
+      "addCustomPlaceholder": "新增自訂 AI 關鍵字（以逗號分隔）…",
+      "addCustomTooltip": "新增 AI 關鍵字",
+      "aiTagging": "自動關鍵字建議",
+      "aiTaggingDesc": "選取照片後立即在關鍵字輸入欄下方顯示關鍵字建議，使用本機 CLIP 模型，模型會在首次使用時下載。接受建議前不會加入任何內容。",
+      "amount": "數量",
+      "clearCustomTooltip": "清除 AI 關鍵字清單",
+      "customList": "自訂 AI 關鍵字清單",
+      "customListDesc": "設定後，AI 關鍵字建議只會使用這些關鍵字，而非內建清單。僅支援英文。",
+      "noCustomTags": "沒有自訂 AI 關鍵字，正在使用內建清單",
+      "removeCustomTooltip": "移除關鍵字 \"{{tag}}\"",
+      "title": "關鍵字",
+      "keywordList": "關鍵字清單",
+      "keywordListDesc": "以 Lightroom Classic 使用的格式，將關鍵字匯入或匯出為文字檔。",
+      "importList": "匯入…",
+      "exportList": "匯出…",
+      "listFile": "關鍵字清單",
+      "listExported": "關鍵字清單已匯出",
+      "listImported_other": "已匯入 {{count}} 個新關鍵字",
       "addShortcutsPlaceholder": "新增快捷方式（逗號分隔）...",
       "addShortcutTooltip": "新增快捷方式",
-      "aiTagging": "AI 標籤",
-      "aiTaggingDesc": "使用本機 CLIP 模型為照片加上標籤以便搜尋。會下載模型，並使資料夾瀏覽變慢。",
-      "amount": "數量",
       "automaticAiTagging": "自動 AI 標籤",
-      "clearCustomTooltip": "清除 AI 標籤列表",
       "clearShortcutsTooltip": "清除標籤捷徑",
-      "customList": "自定義 AI 標籤列表",
-      "customListDesc": "設定後，AI 標籤只會使用這些標籤，而非內建清單。僅支援英文。",
       "maxAiTags": "最大 AI 標籤數",
       "maxAiTagsDesc": "AI 標籤為一張照片加入的最多標籤數。",
-      "noCustomTags": "沒有自訂 AI 標籤，使用內建清單",
       "noShortcuts": "未新增快捷方式",
-      "removeCustomTooltip": "移除標籤 \"{{tag}}\"",
       "removeShortcutTooltip": "移除快捷方式 \"{{shortcut}}\"",
       "shortcuts": "標籤快捷方式",
-      "shortcutsDesc": "標籤右鍵選單中提供的標籤。",
-      "title": "標籤"
+      "shortcutsDesc": "標籤右鍵選單中提供的標籤。"
     },
     "thanks": {
       "description": "衷心感謝以下專案，它們在 RapidRAW 的開發過程中非常重要：",
@@ -2763,6 +3215,7 @@
         "depth": "為強大的單目深度估計模型提供支援，實現了 AI 深度遮色片功能。",
         "efficientsam3": "為提供從 SAM 3 蒸餾而來的高效提示式分割模型，用於 AI 天空和文字遮罩。",
         "ffmpeg": "感謝提供解碼、播放和匯出影片與音訊的程式庫（LGPL）。",
+        "fftformer": "為防手震修復提供 AI 去模糊模型（以 RealBlur 資料集訓練，MIT）。",
         "lama": "為強大且簡單的影像修復模型提供支援，實現了內容感知填充和物件移除。",
         "lensfun": "為無價的開源庫和全面的資料庫提供支援，實現了自動鏡頭校正。",
         "libgphoto2": "感謝提供全面的相機通訊函式庫，為 RapidRAW 的連線拍攝與遠端控制子系統提供支援。",
@@ -2775,18 +3228,45 @@
         "span": "RapidRAW 的 AI 2 倍放大功能 RapidRes 的基礎 AI 模型，由 RapidRAW 針對自身的 RAW 處理流程進行微調（作者 Philip Hofmann，CC BY 4.0）。",
         "spektrafilm": "感謝 Andrea Volpato 提供基於光譜的底片模擬 LUT，為 RapidRAW 的內建底片模擬提供支援。採用 CC BY-SA 4.0 授權。",
         "you": "感謝您使用和支援 RapidRAW。您的關注使本專案持續發展。",
-        "youLabel": "您"
+        "youLabel": "您",
+        "deepfilternet": "感謝提供將影片音訊中的語音與背景雜訊分離的語音增強模型（MIT/Apache-2.0）。",
+        "demucs": "感謝提供將音樂分離為鼓、貝斯、人聲和其他樂器的 Hybrid Transformer Demucs 模型（MIT）。"
       },
       "title": "特別鳴謝"
     },
     "themes": {
       "dark": "深色",
       "grey": "灰色",
-      "light": "淺色"
+      "light": "淺色",
+      "system": "跟隨系統"
     },
     "title": "設定",
     "tooltips": {
       "goHome": "返回首頁"
+    },
+    "library": {
+      "title": "圖庫",
+      "description": "透過 XMP 檔案與其他應用程式共用評等、標籤和關鍵字，並與 Lightroom Classic 共用相簿。",
+      "lightroom": {
+        "title": "Lightroom Classic",
+        "description": "將評分、標記、色彩標籤、關鍵字和相簿傳回已匯入的 Lightroom Classic 目錄。",
+        "install": "安裝 Lightroom 外掛程式…",
+        "chooseFolder": "選擇 Lightroom 的 Modules 資料夾",
+        "installed": "外掛程式已安裝至 {{path}}。下次啟動 Lightroom 時會載入。",
+        "pluginMissing": "未安裝 Lightroom 外掛程式",
+        "applying": "Lightroom 正在套用變更…",
+        "missing_other": "{{count}} 張相片不在此目錄中",
+        "failed_other": "{{count}} 項變更 Lightroom 未能套用",
+        "waiting_other": "{{count}} 項變更正在等待 Lightroom",
+        "upToDate": "已是最新 · 上次套用於 {{date}}",
+        "neverApplied": "尚未傳送任何變更",
+        "syncNow": "立即同步",
+        "stopSyncing": "停止同步",
+        "lastRead": "已從 Lightroom 讀取 {{date}}",
+        "closeLightroom": "Lightroom 正在開啟此目錄。關閉 Lightroom 後會讀取變更。",
+        "stopSyncingMessage": "RapidRAW 將停止讀取 {{name}} 中的變更，也不再向其傳送變更。已匯入的照片、關鍵字和相簿會保留。"
+      },
+      "importDescription": "從 Lightroom Classic、Capture One、darktable 或 digiKam 匯入評分、標籤、關鍵字和相簿。"
     }
   },
   "tethering": {
@@ -2912,6 +3392,7 @@
       "importFailed": "匯入 LUT 失敗",
       "intensity": "強度",
       "label": "LUT",
+      "cameraLut": "用於轉換 Log 素材。請在「相機 Log」中選擇。",
       "removeLut": "移除 LUT",
       "select": "選擇",
       "selectLutFile": "選擇 LUT 檔案",
@@ -2958,16 +3439,17 @@
         "offline": "沒有網路連線。",
         "missingFolder": "資料夾不存在。"
       }
+    },
+    "toolbar": {
+      "more": "更多"
     }
   },
   "video": {
     "captions": {
       "add": "新增",
-      "backdrop": "背景框",
       "bold": "粗體",
       "color": "顏色",
       "delete": "刪除字幕",
-      "downloading": "正在下載模型… {{percent}}%",
       "editText": "編輯文字",
       "empty": "尚無字幕。",
       "exportSrt": "匯出 SRT",
@@ -2995,6 +3477,33 @@
       "replaceMessage_other": "現有的 {{count}} 則字幕將被取代。",
       "replace": "取代",
       "append": "附加",
+      "splitAtPlayhead": "在播放頭處分割",
+      "mergeSelected": "合併所選",
+      "deleteSelected": "刪除所選",
+      "selectAll": "選取全部字幕",
+      "copyText": "複製文字",
+      "textCopied": "已複製字幕文字。",
+      "copyFailed": "無法複製字幕文字。",
+      "deleteAll": "刪除全部字幕",
+      "deleteAllConfirm": "全部刪除",
+      "deleteAllMessage": "將刪除所有字幕。",
+      "speech": "語音轉文字",
+      "lengthLabel": "長度",
+      "length": {
+        "lines": "兩行",
+        "line": "一行",
+        "short": "簡短"
+      },
+      "removeFillers": "移除語助詞",
+      "removeFillersHint": "省略「um」「uh」「äh」等遲疑詞。",
+      "highlight": "醒目標示說出的字詞",
+      "highlightColor": "醒目標示顏色",
+      "highlightBold": "粗體醒目標示",
+      "transcript": "逐字稿",
+      "followClips": "跟隨片段",
+      "stopFollowing": "停止跟隨片段",
+      "backdrop": "背景框",
+      "downloading": "正在下載模型… {{percent}}%",
       "files": "字幕檔案"
     },
     "clip": {
@@ -3037,6 +3546,7 @@
       "exportVideos": "匯出影片",
       "exported_one": "已匯出 {{count}} 個影片",
       "exported_other": "已匯出 {{count}} 個影片",
+      "h264Limit": "H.264 最大支援 {{size}} 像素，因此此匯出會被縮小。如需完整尺寸，請選擇 HEVC。",
       "hardwareEncoding": "GPU 編碼",
       "mixedNote_one": "{{count}} 個影片將分別匯出。",
       "mixedNote_other": "{{count}} 個影片將分別匯出。",
@@ -3113,6 +3623,7 @@
       "kbps": "{{value}} kbps",
       "fps": "{{fps}} fps",
       "originalRate": "原始（{{fps}} fps）",
+      "originalSize": "原始（{{width}} × {{height}}）",
       "proResQuality": {
         "high": "422 HQ",
         "medium": "422",
@@ -3131,6 +3642,7 @@
       "buttonMultiple_one": "匯出 {{count}} 個影片",
       "buttonMultiple_other": "匯出 {{count}} 個影片",
       "uploading": "正在上傳到 Immich… {{percent}}%",
+      "waiting_other": "正在等待原始檔案 · {{count}} 個片段離線",
       "keptLocally": "未上傳到 Immich（{{reason}}）。已儲存到 {{folder}}。"
     },
     "inspector": {
@@ -3192,8 +3704,14 @@
       "detachAudio": "分離音訊",
       "direction": "方向",
       "directions": {
+        "bright": "亮部優先",
+        "clockwise": "順時針",
+        "counterClockwise": "逆時針",
+        "dark": "暗部優先",
         "down": "向下",
+        "in": "放大",
         "left": "向左",
+        "out": "縮小",
         "right": "向右",
         "up": "向上"
       },
@@ -3201,7 +3719,9 @@
       "editLook": "編輯調整",
       "eq": {
         "high": "高音",
+        "highMid": "中高音",
         "low": "低音",
+        "lowMid": "中低音",
         "mid": "中音"
       },
       "fade": "淡入淡出",
@@ -3282,6 +3802,8 @@
       "matteNoSource": "上方軌道沒有任何內容。",
       "frameInterpolation": "影格插補",
       "cameraLogDetected": "{{name}}（已偵測）",
+      "mixed": "混合",
+      "detachMuted": "取消剪輯靜音後才能分離音訊。",
       "cornerPin": "邊角固定",
       "views": {
         "video": "影片",
@@ -3293,7 +3815,22 @@
       "end": "結束",
       "cornerRadius": "圓角",
       "captionCount_one": "已選取 {{count}} 則字幕",
-      "captionCount_other": "已選取 {{count}} 則字幕"
+      "captionCount_other": "已選取 {{count}} 則字幕",
+      "codec": "編解碼器",
+      "textCase": {
+        "none": "原始大小寫",
+        "upper": "大寫",
+        "lower": "小寫"
+      },
+      "backdropOpacity": "背景框不透明度",
+      "channels": "聲道",
+      "channelModes": {
+        "stereo": "立體聲",
+        "mono": "單聲道",
+        "left": "左",
+        "right": "右"
+      },
+      "duckFade": "迴避淡變"
     },
     "jobs": {
       "cancel": "取消",
@@ -3311,7 +3848,9 @@
         "loudness": "響度",
         "captions": "轉錄",
         "beats": "節拍偵測",
-        "upload": "Immich 上傳"
+        "upload": "Immich 上傳",
+        "voice": "語音分離",
+        "instruments": "樂器分離"
       }
     },
     "keyframes": {
@@ -3325,6 +3864,7 @@
       "deleteAll": "刪除所有關鍵影格",
       "allValues": "所有值",
       "transform": "變形關鍵影格",
+      "equalizer": "等化器關鍵影格",
       "ease": {
         "linear": "線性",
         "easeIn": "緩入",
@@ -3360,12 +3900,12 @@
       "aiFollowing": "跟隨每個影格。",
       "lost": "目標遺失。請嘗試細節較多的區域。",
       "noShape": "請先繪製形狀或筆刷遮色片。",
-      "title": "追蹤遮色片",
       "aiFollowPartial": "跟隨片段的一部分。",
       "mask": "遮色片",
       "custom": "自訂",
       "maskArea": "追蹤遮色片下方的區域",
-      "customArea": "追蹤你在影片上放置的區域"
+      "customArea": "追蹤你在影片上放置的區域",
+      "title": "追蹤遮色片"
     },
     "stampTracking": {
       "title": "追蹤",
@@ -3399,6 +3939,7 @@
       "search": "搜尋",
       "insertAtPlayhead": "在播放磁頭處插入",
       "overwriteAtPlayhead": "在播放磁頭處覆寫",
+      "revealInTimeline": "在時間軸中顯示",
       "all": "全部",
       "unused": "未使用",
       "used": "已在時間軸中使用",
@@ -3484,6 +4025,7 @@
       "name_other": "巢狀 {{count}}"
     },
     "timeline": {
+      "revealInMedia": "在專案媒體中顯示",
       "addTitle": "新增標題",
       "adjustmentLayer": "調整圖層",
       "clearRange": "清除入點和出點",
@@ -3493,6 +4035,7 @@
       "duplicate": "建立副本",
       "fit": "符合",
       "hideBeats": "隱藏節拍",
+      "hideWaveform": "隱藏波形",
       "crossfade": "交叉淡化",
       "removeCrossfade": "移除交叉淡化",
       "hideTrack": "隱藏軌道",
@@ -3523,6 +4066,7 @@
       "setIn": "設定入點",
       "setOut": "設定出點",
       "showBeats": "顯示節拍",
+      "showWaveform": "顯示波形",
       "showTrack": "顯示軌道",
       "snapping": "靠齊",
       "solid": "純色",
@@ -3548,11 +4092,19 @@
       "dragIn": "拖曳以移動入點",
       "dragOut": "拖曳以移動出點",
       "collapse": "收合時間軸",
-      "expand": "展開時間軸"
+      "expand": "展開時間軸",
+      "portraitLayout": "直式版面",
+      "splitChannels": "分割聲道",
+      "renameTrack": "重新命名軌道",
+      "trimLinkedHint": "拖曳以修剪，{{alt}}+拖曳以滾動編輯，{{shift}}+拖曳僅修剪此片段",
+      "volumeHint": "拖曳以變更音量，{{alt}}+按一下以新增或刪除關鍵影格",
+      "normalizeLoudness": "響度標準化"
     },
     "titles": {
       "presets": {
+        "bigBold": "大號粗體",
         "lowerThird": "下三分之一標題",
+        "minimal": "極簡",
         "title": "標題"
       },
       "text": "文字"
@@ -3570,6 +4122,11 @@
       "reframeFailed": "無法對片段重新構圖。",
       "frameFailed": "無法顯示此影格。",
       "needsGpuRenderer": "影片編輯需要 GPU 算繪器。"
+    },
+    "gpuRenderer": {
+      "title": "無法使用影片編輯",
+      "message": "影片編輯需要{{setting}}。請在 {{settings}} › {{category}} 中開啟，然後重新啟動 RapidRAW。",
+      "openSettings": "開啟設定"
     },
     "tracking": {
       "backward": "向後",
@@ -3605,25 +4162,33 @@
         "fillTip": "覆蓋平面並裁掉超出部分",
         "fitTip": "在平面內顯示整個圖層",
         "stretchTip": "將圖層延展至平面的四個角"
-      }
+      },
+      "area": "區域",
+      "motion": "運動",
+      "direction": "方向"
     },
     "transitions": {
       "blur": "模糊",
       "dipToBlack": "淡化至黑色",
-      "dipToWhite": "淡化至白色",
       "dissolve": "溶解",
-      "iris": "圓形劃像",
+      "flash": "閃光",
+      "glitch": "故障",
+      "lumaFade": "亮度漸變",
       "none": "無",
       "push": "推入",
+      "shake": "震動",
       "slide": "滑動",
       "spin": "旋轉",
-      "whip": "甩鏡",
       "wipe": "擦拭",
       "zoom": "縮放",
+      "zoomBlur": "縮放模糊",
       "fade": "淡化",
       "pop": "彈出",
       "typewriter": "打字機",
-      "words": "逐字"
+      "words": "逐字",
+      "dipToWhite": "淡化至白色",
+      "iris": "圓形劃像",
+      "whip": "甩鏡"
     },
     "frame": {
       "export": "匯出影格",
@@ -3689,7 +4254,8 @@
       "noRecent": "沒有最近的專案",
       "removeFromRecent": "從最近的專案中移除",
       "more": "更多…",
-      "saveAs": "專案另存新檔"
+      "saveAs": "專案另存新檔",
+      "fpsMismatch": "此片段為 {{clip}} fps，專案為 {{project}} fps。"
     },
     "proxies": {
       "title": "代理",
@@ -3722,7 +4288,7 @@
         "custom": "自訂"
       },
       "keyColor": "鍵控色彩",
-      "pickColor": "從螢幕挑選",
+      "pickColor": "從影像挑選",
       "tolerance": "容許度",
       "softness": "柔和度",
       "spill": "溢色"
@@ -3731,8 +4297,30 @@
       "equalizer": "等化器",
       "enhance": "增強",
       "off": "關",
-      "resetEqualizer": "重設等化器",
-      "compressorInfo": "臨界值 {{threshold}} · 比率 {{ratio}}:1"
+      "compressorInfo": "臨界值 {{threshold}} · 比率 {{ratio}}:1",
+      "loudnessFailed": "無法測量響度。",
+      "loudnessUnmeasured": "部分片段太短或太安靜，無法測量。",
+      "loudnessLimited": "部分片段的音量已達最大，仍低於目標。",
+      "separation": "分離",
+      "separationModes": {
+        "voice": "語音",
+        "instruments": "樂器"
+      },
+      "separationTips": {
+        "voice": "將語音與背景雜訊分離",
+        "instruments": "將音樂分離為鼓、貝斯、人聲和其他樂器"
+      },
+      "separating": "正在分離… {{percent}}%",
+      "separationFailed": "無法分離此音訊。",
+      "stems": {
+        "voice": "語音",
+        "background": "背景",
+        "drums": "鼓",
+        "bass": "貝斯",
+        "other": "其他",
+        "vocals": "人聲"
+      },
+      "resetEqualizer": "重設等化器"
     },
     "timelapse": {
       "create": "建立縮時攝影",
@@ -3773,8 +4361,8 @@
       "trim_other": "修剪 {{count}} 個項目",
       "edit_one": "編輯{{type}}",
       "edit_other": "編輯 {{count}} 個項目",
-      "speed": "變更速度",
-      "transition": "編輯轉場",
+      "speed_other": "變更速度",
+      "transition_other": "編輯轉場",
       "split": "分割",
       "join": "合併",
       "timeline": "編輯時間軸",
@@ -3793,7 +4381,48 @@
       },
       "settings": "專案設定",
       "tracks": "編輯軌道",
-      "project": "編輯專案"
+      "project": "編輯專案",
+      "speed": "變更速度",
+      "transition": "編輯轉場"
+    },
+    "thumbnail": {
+      "title": "縮圖",
+      "source": "來源",
+      "firstClip": "第一個片段",
+      "frame": "擷取的影格",
+      "fromFrame": "將影格設為縮圖",
+      "chooseImage": "選擇影像…",
+      "reset": "重設縮圖",
+      "failed": "無法設定縮圖。",
+      "imageFiles": "影像"
+    }
+  },
+  "metadata": {
+    "iptc": {
+      "title": "描述",
+      "details": "標題、創作者與位置",
+      "mixed": "混合",
+      "location": "位置",
+      "fields": {
+        "title": "標題",
+        "caption": "說明",
+        "creator": "創作者",
+        "copyright": "版權",
+        "sublocation": "詳細位置",
+        "city": "城市",
+        "state": "省 / 州",
+        "country": "國家/地區",
+        "countryCode": "國家/地區代碼"
+      }
+    }
+  },
+  "menus": {
+    "tagging": {
+      "addTagTooltip": "新增標籤",
+      "noTags": "未新增標籤",
+      "placeholder": "新增標籤...",
+      "removeTooltip": "移除標籤 \"{{tag}}\"",
+      "shortcutsHeading": "快捷方式"
     }
   }
 }

@@ -37,6 +37,14 @@ pub struct AvFilter {
         outputs: *mut *mut AVFilterInOut,
         log_ctx: *mut ::std::os::raw::c_void,
     ) -> ::std::os::raw::c_int,
+    pub avfilter_graph_queue_command: unsafe extern "C" fn(
+        graph: *mut AVFilterGraph,
+        target: *const ::std::os::raw::c_char,
+        cmd: *const ::std::os::raw::c_char,
+        arg: *const ::std::os::raw::c_char,
+        flags: ::std::os::raw::c_int,
+        ts: f64,
+    ) -> ::std::os::raw::c_int,
     pub av_buffersrc_get_nb_failed_requests:
         unsafe extern "C" fn(buffer_src: *mut AVFilterContext) -> ::std::os::raw::c_uint,
     pub av_buffersrc_add_frame_flags: unsafe extern "C" fn(
@@ -65,7 +73,7 @@ pub struct AvFilter {
 impl AvFilter {
     pub unsafe fn new<P>(path: P) -> Result<Self, ::libloading::Error>
     where
-        P: AsRef<::std::ffi::OsStr>,
+        P: ::libloading::AsFilename,
     {
         let library = ::libloading::Library::new(path)?;
         Self::from_library(library)
@@ -91,6 +99,9 @@ impl AvFilter {
         let avfilter_inout_free = __library.get(b"avfilter_inout_free\0").map(|sym| *sym)?;
         let avfilter_graph_parse_ptr = __library
             .get(b"avfilter_graph_parse_ptr\0")
+            .map(|sym| *sym)?;
+        let avfilter_graph_queue_command = __library
+            .get(b"avfilter_graph_queue_command\0")
             .map(|sym| *sym)?;
         let av_buffersrc_get_nb_failed_requests = __library
             .get(b"av_buffersrc_get_nb_failed_requests\0")
@@ -132,6 +143,7 @@ impl AvFilter {
             avfilter_inout_alloc,
             avfilter_inout_free,
             avfilter_graph_parse_ptr,
+            avfilter_graph_queue_command,
             av_buffersrc_get_nb_failed_requests,
             av_buffersrc_add_frame_flags,
             av_buffersrc_parameters_alloc,
@@ -206,6 +218,17 @@ impl AvFilter {
         log_ctx: *mut ::std::os::raw::c_void,
     ) -> ::std::os::raw::c_int {
         (self.avfilter_graph_parse_ptr)(graph, filters, inputs, outputs, log_ctx)
+    }
+    pub unsafe fn avfilter_graph_queue_command(
+        &self,
+        graph: *mut AVFilterGraph,
+        target: *const ::std::os::raw::c_char,
+        cmd: *const ::std::os::raw::c_char,
+        arg: *const ::std::os::raw::c_char,
+        flags: ::std::os::raw::c_int,
+        ts: f64,
+    ) -> ::std::os::raw::c_int {
+        (self.avfilter_graph_queue_command)(graph, target, cmd, arg, flags, ts)
     }
     pub unsafe fn av_buffersrc_get_nb_failed_requests(
         &self,

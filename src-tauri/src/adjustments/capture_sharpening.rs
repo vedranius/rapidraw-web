@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -10,21 +10,18 @@ use anyhow::{Result, anyhow};
 use glam::{Mat3, Vec3};
 use image::{DynamicImage, Rgb32FImage};
 use rayon::prelude::*;
-use serde_json::Value;
 use wgpu::util::DeviceExt;
 
-use crate::adjustments::negative_conversion;
+use crate::app::settings::AppSettings;
 use crate::decode::develop::{release, storage, upload, whole};
 use crate::decode::formats::is_raw_file;
 use crate::decode::gpu_fallback::{Load, on_gpu, scoped};
 use crate::library::sidecars::parse_virtual_path;
-use crate::render::adjustment_utils::{factory_adjustments, is_tool_active};
 use crate::render::color_space::working_luma;
 use crate::render::gpu::context::DecodeGpu;
 
 const SHADER: &str = include_str!("../shaders/capture.wgsl");
-const TOOL: &str = "sharpening";
-const KEY: &str = "captureSharpening";
+const DEFAULT_AMOUNT: f32 = 100.0;
 
 const PEDESTAL: f32 = 0.001;
 const STOP_PEDESTAL: f32 = 0.9;
@@ -34,10 +31,11 @@ const DEFAULT_RADIUS: f32 = 0.75;
 const ITERATIONS: u32 = 20;
 const TILE: usize = 42;
 const MAX_TAPS: usize = 13;
+const HALVES: [usize; 5] = [1, 2, 3, 4, 6];
 const SETTLED: f32 = 0.01;
 const CLIP_LEVEL: f32 = 0.98;
 const BLEND_SIGMA: f32 = 2.0;
-const BAND_FLOATS: usize = 8 << 20;
+const BAND_FLOATS: usize = 4 << 20;
 const IDENTITY_SAMPLES: usize = 4096;
 
 const MIN_TILE_L: f32 = 2000.0 / 327.68;
@@ -59,6 +57,7 @@ pub struct Capture {
 #[derive(Clone, Copy)]
 struct Develop {
     dims: (u32, u32),
+    amount: f32,
     radius: f32,
     to_camera: Option<Mat3>,
     generation: u64,
@@ -66,13 +65,30 @@ struct Develop {
 
 static DEVELOPS: LazyLock<Mutex<HashMap<String, Develop>>> = LazyLock::new(Default::default);
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+static AMOUNT: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 static GAINS: Mutex<Option<(u64, Arc<Vec<f32>>)>> = Mutex::new(None);
 
 fn source_key(path: &str) -> String {
     parse_virtual_path(path).0.to_string_lossy().into_owned()
 }
 
-pub fn remember(path: &str, dims: (u32, u32), capture: Capture) {
+pub fn configure(settings: &AppSettings) -> f32 {
+    let amount = settings
+        .capture_sharpening
+        .unwrap_or(DEFAULT_AMOUNT)
+        .clamp(0.0, 100.0)
+        / 100.0;
+    AMOUNT.store(amount.to_bits(), Ordering::Relaxed);
+    amount
+}
+
+pub fn remember(path: &str, dims: (u32, u32), capture: Option<Capture>, settings: &AppSettings) {
+    let amount = configure(settings);
+    let mut develops = DEVELOPS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(capture) = capture.filter(|_| amount > 0.0) else {
+        develops.remove(&source_key(path));
+        return;
+    };
     let to_camera = capture
         .camera
         .map(|rows| Mat3::from_cols_array_2d(&rows).transpose())
@@ -80,6 +96,7 @@ pub fn remember(path: &str, dims: (u32, u32), capture: Capture) {
         .map(|m| m.inverse());
     let develop = Develop {
         dims,
+        amount,
         radius: capture
             .radius
             .filter(|r| r.is_finite())
@@ -88,10 +105,7 @@ pub fn remember(path: &str, dims: (u32, u32), capture: Capture) {
         to_camera,
         generation: GENERATION.fetch_add(1, Ordering::Relaxed),
     };
-    DEVELOPS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(source_key(path), develop);
+    develops.insert(source_key(path), develop);
 }
 
 fn develop(path: &str) -> Option<Develop> {
@@ -102,75 +116,89 @@ fn develop(path: &str) -> Option<Develop> {
         .copied()
 }
 
-fn default_slider() -> f64 {
-    factory_adjustments()
-        .and_then(|factory| factory.get(KEY))
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0)
-}
-
-fn slider(adjustments: &Value) -> f64 {
-    if is_tool_active(adjustments, TOOL) {
-        adjustments[KEY].as_f64().unwrap_or_else(default_slider)
+pub fn tag(input: &str, path: &str) -> String {
+    let amount = f32::from_bits(AMOUNT.load(Ordering::Relaxed));
+    if amount > 0.0 && is_raw_file(parse_virtual_path(path).0) {
+        format!("{input}+capture{:.0}", amount * 100.0)
     } else {
-        0.0
+        input.to_string()
     }
 }
 
-pub fn amount(path: &str, adjustments: &Value) -> f32 {
-    if !is_raw_file(parse_virtual_path(path).0)
-        || negative_conversion::is_enabled(adjustments)
-        || crate::ai::upscale::is_enabled(adjustments)
-    {
-        return 0.0;
-    }
-    (slider(adjustments) / 100.0).clamp(0.0, 1.0) as f32
-}
-
-pub fn hash(adjustments: &Value, hasher: &mut impl Hasher) {
-    let slider = slider(adjustments);
-    if slider != default_slider() {
-        slider.to_bits().hash(hasher);
-    }
+pub fn ai_input<'a>(
+    base: &'a DynamicImage,
+    path: &str,
+    steady: bool,
+) -> Result<Cow<'a, DynamicImage>, String> {
+    let input = crate::ai::shake_reduction::steadied(base, path, steady)?;
+    Ok(apply(input, path, steady))
 }
 
 pub fn apply<'a>(
     image: Cow<'a, DynamicImage>,
     path: &str,
-    adjustments: &Value,
+    steadied: bool,
 ) -> Cow<'a, DynamicImage> {
-    let amount = amount(path, adjustments);
     let DynamicImage::ImageRgb32F(rgb) = image.as_ref() else {
         return image;
     };
-    if amount <= 0.0 {
-        return image;
-    }
-    let Some(develop) = develop(path).filter(|d| d.dims == rgb.dimensions()) else {
+    let Some(mut develop) = develop(path).filter(|d| d.dims == rgb.dimensions()) else {
         return image;
     };
+    if steadied {
+        develop.radius = crate::ai::shake_reduction::SHARPEN_RADIUS;
+    }
     let Some(stops) = gains(rgb, path, develop) else {
         return image;
     };
-    let mut sharpened = match image.into_owned() {
-        DynamicImage::ImageRgb32F(rgb) => rgb,
-        other => other.into_rgb32f(),
+    let width = rgb.width() as usize;
+    let sharpen = |row: &mut [f32], stops: &[f32]| {
+        for (px, &stops) in row.as_chunks_mut::<3>().0.iter_mut().zip(stops) {
+            if stops != 0.0 {
+                let factor = (stops * develop.amount).exp2();
+                px.iter_mut()
+                    .for_each(|c| *c = (*c + PEDESTAL) * factor - PEDESTAL);
+            }
+        }
     };
-    sharpened
-        .par_chunks_mut(3)
-        .zip(stops.par_iter())
-        .filter(|(_, stops)| **stops != 0.0)
-        .for_each(|(px, stops)| {
-            let factor = (stops * amount).exp2();
-            px.iter_mut()
-                .for_each(|c| *c = (*c + PEDESTAL) * factor - PEDESTAL);
-        });
+    let sharpened = match image {
+        Cow::Owned(DynamicImage::ImageRgb32F(mut rgb)) => {
+            rgb.par_chunks_mut(width * 3)
+                .zip(stops.par_chunks(width))
+                .for_each(|(row, stops)| sharpen(row, stops));
+            rgb
+        }
+        image => {
+            let Some(source) = image.as_rgb32f() else {
+                return image;
+            };
+            let (w, h) = source.dimensions();
+            let mut data = vec![0f32; source.as_raw().len()];
+            data.par_chunks_mut(width * 3)
+                .zip(source.as_raw().par_chunks(width * 3))
+                .zip(stops.par_chunks(width))
+                .for_each(|((row, from), stops)| {
+                    row.copy_from_slice(from);
+                    sharpen(row, stops);
+                });
+            match Rgb32FImage::from_raw(w, h, data) {
+                Some(rgb) => rgb,
+                None => return image,
+            }
+        }
+    };
     Cow::Owned(DynamicImage::ImageRgb32F(sharpened))
 }
 
 fn identity(rgb: &Rgb32FImage, path: &str, develop: Develop) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (source_key(path), develop.generation, rgb.dimensions()).hash(&mut hasher);
+    (
+        source_key(path),
+        develop.generation,
+        develop.radius.to_bits(),
+        rgb.dimensions(),
+    )
+        .hash(&mut hasher);
     let raw = rgb.as_raw();
     for value in raw.iter().step_by((raw.len() / IDENTITY_SAMPLES).max(1)) {
         value.to_bits().hash(&mut hasher);
@@ -234,45 +262,65 @@ impl Planes {
         let n = width * height;
         let mut luma = vec![0f32; n];
         let mut lightness = vec![0f32; n];
-        let mut clipped = vec![false; n];
-        luma.par_iter_mut()
-            .zip(lightness.par_iter_mut())
-            .zip(clipped.par_iter_mut())
-            .zip(rgb.as_raw().par_chunks_exact(3))
-            .for_each(|(((luma, lightness), clipped), px)| {
-                let y = weights[0] * px[0] + weights[1] * px[1] + weights[2] * px[2];
-                let finite = y.is_finite();
-                let y = if finite { y } else { 0.0 };
-                *luma = y.max(0.0) + PEDESTAL;
-                *lightness = l_star(y);
-                let px = Vec3::from_slice(px);
-                let raw = to_camera.map_or(px, |m| m * px);
-                *clipped = !finite || raw.max_element() >= CLIP_LEVEL;
-            });
-        let clipped = widen(&clipped, width, height);
+        let mut near_clip = vec![false; n];
+        let clipped_rows: Vec<bool> = luma
+            .par_chunks_mut(width)
+            .zip(lightness.par_chunks_mut(width))
+            .zip(near_clip.par_chunks_mut(width))
+            .zip(rgb.as_raw().par_chunks_exact(width * 3))
+            .map(|(((luma, lightness), near), pixels)| {
+                let mut clipped = false;
+                for (x, ((luma, lightness), px)) in luma
+                    .iter_mut()
+                    .zip(lightness.iter_mut())
+                    .zip(pixels.as_chunks::<3>().0)
+                    .enumerate()
+                {
+                    let y = weights[0] * px[0] + weights[1] * px[1] + weights[2] * px[2];
+                    let finite = y.is_finite();
+                    let y = if finite { y } else { 0.0 };
+                    *luma = y.max(0.0) + PEDESTAL;
+                    *lightness = l_star(y);
+                    let px = Vec3::from_array(*px);
+                    let raw = to_camera.map_or(px, |m| m * px);
+                    if !finite || raw.max_element() >= CLIP_LEVEL {
+                        near[x.saturating_sub(2)..(x + 3).min(width)].fill(true);
+                        clipped = true;
+                    }
+                }
+                clipped
+            })
+            .collect();
         let threshold = auto_threshold(&lightness, width, height);
         let mut blend = vec![0f32; n];
         blend
             .par_chunks_mut(width)
-            .zip(clipped.par_chunks(width))
             .enumerate()
-            .for_each(|(y, (row, clipped))| {
-                let cy = y.clamp(2, height - 3);
-                for (x, (b, &clipped)) in row.iter_mut().zip(clipped).enumerate() {
-                    *b = match (clipped, threshold > 0.0) {
-                        (true, _) => 0.0,
-                        (false, false) => 1.0,
-                        (false, true) => {
-                            let cx = x.clamp(2, width - 3);
-                            blend_factor(contrast(&lightness, width, cx, cy), threshold)
-                        }
-                    };
+            .for_each(|(y, row)| {
+                if threshold > 0.0 {
+                    contrast_row(&lightness, width, y.clamp(2, height - 3), row);
+                    row.iter_mut()
+                        .for_each(|b| *b = blend_factor(*b, threshold));
+                } else {
+                    row.fill(1.0);
+                }
+                for near_row in
+                    (y.saturating_sub(2)..(y + 3).min(height)).filter(|&r| clipped_rows[r])
+                {
+                    for (b, _) in row
+                        .iter_mut()
+                        .zip(&near_clip[near_row * width..(near_row + 1) * width])
+                        .filter(|(_, near)| **near)
+                    {
+                        *b = 0.0;
+                    }
                 }
             });
-        drop((lightness, clipped));
+        drop(near_clip);
         if threshold > 0.0 {
-            gaussian(&mut blend, width, height, BLEND_SIGMA);
+            gaussian(&mut blend, &mut lightness, width, height, BLEND_SIGMA);
         }
+        drop(lightness);
         Self {
             width,
             height,
@@ -285,20 +333,44 @@ impl Planes {
 
 fn l_star(y: f32) -> f32 {
     let f = if y > 0.008856 {
-        y.cbrt()
+        cube_root(y)
     } else {
         7.787 * y + 16.0 / 116.0
     };
     116.0 * f - 16.0
 }
 
-fn contrast(l: &[f32], w: usize, x: usize, y: usize) -> f32 {
-    let at = |x: usize, y: usize| l[y * w + x];
-    let dx1 = at(x + 1, y) - at(x - 1, y);
-    let dy1 = at(x, y + 1) - at(x, y - 1);
-    let dx2 = at(x + 2, y) - at(x - 2, y);
-    let dy2 = at(x, y + 2) - at(x, y - 2);
-    (dx1 * dx1 + dy1 * dy1 + dx2 * dx2 + dy2 * dy2).sqrt() * 0.0625
+fn cube_root(y: f32) -> f32 {
+    let mut x = f32::from_bits(y.to_bits() / 3 + 0x2a51_4067);
+    for _ in 0..2 {
+        let cube = x * x * x;
+        x *= (cube + 2.0 * y) / (2.0 * cube + y);
+    }
+    x
+}
+
+fn contrast_row(l: &[f32], w: usize, y: usize, out: &mut [f32]) {
+    let row = |y: usize| &l[y * w..(y + 1) * w];
+    let (up2, up1, mid, down1, down2) = (row(y - 2), row(y - 1), row(y), row(y + 1), row(y + 2));
+    let m = w - 4;
+    let (left2, left1, right1, right2) =
+        (&mid[..m], &mid[1..m + 1], &mid[3..m + 3], &mid[4..m + 4]);
+    let (up2, up1, down1, down2) = (
+        &up2[2..m + 2],
+        &up1[2..m + 2],
+        &down1[2..m + 2],
+        &down2[2..m + 2],
+    );
+    let inner = &mut out[2..m + 2];
+    for i in 0..m {
+        let dx1 = right1[i] - left1[i];
+        let dy1 = down1[i] - up1[i];
+        let dx2 = right2[i] - left2[i];
+        let dy2 = down2[i] - up2[i];
+        inner[i] = (dx1 * dx1 + dy1 * dy1 + dx2 * dx2 + dy2 * dy2).sqrt() * 0.0625;
+    }
+    (out[0], out[1]) = (out[2], out[2]);
+    (out[w - 2], out[w - 1]) = (out[w - 3], out[w - 3]);
 }
 
 fn blend_factor(contrast: f32, threshold: f32) -> f32 {
@@ -306,23 +378,7 @@ fn blend_factor(contrast: f32, threshold: f32) -> f32 {
     0.5 * (1.0 + x / (1.0 + x * x).sqrt())
 }
 
-fn widen(mask: &[bool], w: usize, h: usize) -> Vec<bool> {
-    let rows: Vec<bool> = mask
-        .par_chunks(w)
-        .flat_map_iter(|row| {
-            (0..w).map(move |x| row[x.saturating_sub(2)..(x + 3).min(w)].contains(&true))
-        })
-        .collect();
-    (0..h)
-        .into_par_iter()
-        .flat_map_iter(|y| {
-            let rows = &rows;
-            (0..w).map(move |x| (y.saturating_sub(2)..(y + 3).min(h)).any(|yy| rows[yy * w + x]))
-        })
-        .collect()
-}
-
-fn gaussian(plane: &mut [f32], w: usize, h: usize, sigma: f32) {
+fn gaussian(plane: &mut [f32], rows: &mut [f32], w: usize, h: usize, sigma: f32) {
     let reach = (3.0 * sigma).ceil() as usize;
     let taps: Vec<f32> = (0..=2 * reach)
         .map(|k| {
@@ -332,7 +388,6 @@ fn gaussian(plane: &mut [f32], w: usize, h: usize, sigma: f32) {
         .collect();
     let total: f32 = taps.iter().sum();
     let taps: Vec<f32> = taps.iter().map(|t| t / total).collect();
-    let mut rows = vec![0f32; w * h];
     rows.par_chunks_mut(w)
         .zip(plane.par_chunks(w))
         .for_each_init(
@@ -500,8 +555,12 @@ fn noise_share(lightness: &[f32], w: usize, x0: usize, y0: usize, size: usize) -
 }
 
 fn contrast_threshold(lightness: &[f32], w: usize, x0: usize, y0: usize, size: usize) -> f32 {
+    let mut row = vec![0f32; w];
     let contrasts: Vec<f32> = (y0 + 2..y0 + size - 2)
-        .flat_map(|y| (x0 + 2..x0 + size - 2).map(move |x| contrast(lightness, w, x, y)))
+        .flat_map(|y| {
+            contrast_row(lightness, w, y, &mut row);
+            row[x0 + 2..x0 + size - 2].to_vec()
+        })
         .collect();
     let limit = contrasts.len() as f32 / 100.0;
     (1..100)
@@ -552,18 +611,61 @@ fn stop_floor(luma: f32, blend: f32) -> f32 {
 }
 
 fn deconvolve_cpu(planes: &Planes, kernel: &Kernel) -> Vec<f32> {
+    match kernel.half {
+        1 => deconvolve_tiles::<1>(planes, kernel),
+        2 => deconvolve_tiles::<2>(planes, kernel),
+        3 => deconvolve_tiles::<3>(planes, kernel),
+        4 => deconvolve_tiles::<4>(planes, kernel),
+        _ => deconvolve_tiles::<6>(planes, kernel),
+    }
+}
+
+type Band = fn(&mut Block, &Planes, &Kernel, usize, &mut [f32]);
+
+fn deconvolve_tiles<const H: usize>(planes: &Planes, kernel: &Kernel) -> Vec<f32> {
     let (w, h, inner) = (planes.width, planes.height, kernel.inner);
+    let band = band_for::<H>();
     let mut stops = vec![0f32; w * h];
     stops
         .par_chunks_mut(w * inner)
         .enumerate()
-        .for_each(|(band, rows)| {
-            let mut block = Block::default();
-            for x0 in (0..w).step_by(inner) {
-                block.deconvolve(planes, kernel, x0, band * inner, rows);
-            }
-        });
+        .for_each(|(index, rows)| band(&mut Block::default(), planes, kernel, index * inner, rows));
     stops
+}
+
+fn band_for<const H: usize>() -> Band {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2") {
+        return |block, planes, kernel, y0, out| unsafe {
+            deconvolve_band_avx2::<H>(block, planes, kernel, y0, out)
+        };
+    }
+    deconvolve_band::<H>
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn deconvolve_band_avx2<const H: usize>(
+    block: &mut Block,
+    planes: &Planes,
+    kernel: &Kernel,
+    y0: usize,
+    out: &mut [f32],
+) {
+    deconvolve_band::<H>(block, planes, kernel, y0, out);
+}
+
+#[inline(always)]
+fn deconvolve_band<const H: usize>(
+    block: &mut Block,
+    planes: &Planes,
+    kernel: &Kernel,
+    y0: usize,
+    out: &mut [f32],
+) {
+    for x0 in (0..planes.width).step_by(kernel.inner) {
+        block.deconvolve::<H>(planes, kernel, x0, y0, out);
+    }
 }
 
 struct Block {
@@ -587,7 +689,8 @@ impl Default for Block {
 }
 
 impl Block {
-    fn deconvolve(
+    #[inline(always)]
+    fn deconvolve<const H: usize>(
         &mut self,
         planes: &Planes,
         kernel: &Kernel,
@@ -622,18 +725,39 @@ impl Block {
             }
         }
         self.est.copy_from_slice(&self.orig);
+        let taps = &kernel.taps;
         for iteration in 0..ITERATIONS {
-            row_blur(&self.est, &mut self.tmp, kernel);
-            col_blur(&self.tmp, &mut self.ratio, kernel);
-            for (r, o) in self.ratio.iter_mut().zip(&self.orig) {
-                *r = o / r.max(1e-6);
+            row_blur::<H>(&self.est, &mut self.tmp, taps);
+            for (y, (ratio, orig)) in self
+                .ratio
+                .as_chunks_mut::<TILE>()
+                .0
+                .iter_mut()
+                .zip(self.orig.as_chunks::<TILE>().0)
+                .enumerate()
+            {
+                let blurred = col_blur::<H>(&self.tmp, y, taps);
+                for x in 0..TILE {
+                    ratio[x] = orig[x] / blurred[x].max(1e-6);
+                }
             }
-            row_blur(&self.ratio, &mut self.tmp, kernel);
-            col_blur(&self.tmp, &mut self.ratio, kernel);
-            for (e, r) in self.est.iter_mut().zip(&self.ratio) {
-                *e *= r;
+            row_blur::<H>(&self.ratio, &mut self.tmp, taps);
+            let mut below = false;
+            for (y, (est, floor)) in self
+                .est
+                .as_chunks_mut::<TILE>()
+                .0
+                .iter_mut()
+                .zip(self.floor.as_chunks::<TILE>().0)
+                .enumerate()
+            {
+                let blurred = col_blur::<H>(&self.tmp, y, taps);
+                for x in 0..TILE {
+                    est[x] *= blurred[x];
+                    below |= est[x] < floor[x];
+                }
             }
-            if iteration + 1 < ITERATIONS && self.est.iter().zip(&self.floor).any(|(e, f)| e < f) {
+            if iteration + 1 < ITERATIONS && below {
                 break;
             }
         }
@@ -648,40 +772,45 @@ impl Block {
     }
 }
 
-fn row_blur(src: &[f32], dst: &mut [f32], kernel: &Kernel) {
-    let half = kernel.half;
-    let taps = &kernel.taps[..2 * half + 1];
-    let mut padded = [0f32; TILE + MAX_TAPS];
+#[inline(always)]
+fn row_blur<const H: usize>(src: &[f32], dst: &mut [f32], taps: &[f32; MAX_TAPS]) {
     for (row, out) in src
         .as_chunks::<TILE>()
         .0
         .iter()
         .zip(dst.as_chunks_mut::<TILE>().0)
     {
-        padded[..half].fill(row[0]);
-        padded[half..half + TILE].copy_from_slice(row);
-        padded[half + TILE..2 * half + TILE].fill(row[TILE - 1]);
-        out.fill(0.0);
-        for (k, &tap) in taps.iter().enumerate() {
-            for (o, &v) in out.iter_mut().zip(&padded[k..k + TILE]) {
-                *o += tap * v;
+        let mut padded = [0f32; TILE + MAX_TAPS];
+        padded[..H].fill(row[0]);
+        padded[H..H + TILE].copy_from_slice(row);
+        padded[H + TILE..2 * H + TILE].fill(row[TILE - 1]);
+        for x in 0..TILE {
+            out[x] = taps[H] * padded[x + H];
+        }
+        for (k, &tap) in taps.iter().enumerate().take(H) {
+            for x in 0..TILE {
+                out[x] += tap * (padded[x + k] + padded[x + 2 * H - k]);
             }
         }
     }
 }
 
-fn col_blur(src: &[f32], dst: &mut [f32], kernel: &Kernel) {
-    let half = kernel.half;
-    let taps = &kernel.taps[..2 * half + 1];
-    for (y, out) in dst.as_chunks_mut::<TILE>().0.iter_mut().enumerate() {
-        out.fill(0.0);
-        for (k, &tap) in taps.iter().enumerate() {
-            let sy = (y + k).saturating_sub(half).min(TILE - 1);
-            for (o, &v) in out.iter_mut().zip(&src[sy * TILE..(sy + 1) * TILE]) {
-                *o += tap * v;
-            }
+#[inline(always)]
+fn col_blur<const H: usize>(src: &[f32], y: usize, taps: &[f32; MAX_TAPS]) -> [f32; TILE] {
+    let rows = src.as_chunks::<TILE>().0;
+    let at = |k: usize| &rows[(y + k).saturating_sub(H).min(TILE - 1)];
+    let mut sum = [0f32; TILE];
+    let center = at(H);
+    for x in 0..TILE {
+        sum[x] = taps[H] * center[x];
+    }
+    for (k, &tap) in taps.iter().enumerate().take(H) {
+        let (a, b) = (at(k), at(2 * H - k));
+        for x in 0..TILE {
+            sum[x] += tap * (a[x] + b[x]);
         }
     }
+    sum
 }
 
 #[repr(C)]
@@ -690,12 +819,12 @@ struct Params {
     dims: [u32; 4],
     tile: [u32; 4],
     band: [u32; 4],
-    taps: [[f32; 4]; MAX_TAPS],
+    taps: [[f32; 4]; MAX_TAPS + 4],
 }
 
 struct Kernels {
     layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::ComputePipeline,
+    pipelines: [wgpu::ComputePipeline; HALVES.len()],
 }
 
 type Built = (Arc<wgpu::Device>, Result<Kernels, String>);
@@ -729,22 +858,33 @@ impl Kernels {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Capture Sharpening Shader"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+        let checks = wgpu::ShaderRuntimeChecks {
+            force_loop_bounding: false,
+            ..wgpu::ShaderRuntimeChecks::checked()
+        };
+        let module = unsafe {
+            device.create_shader_module_trusted(
+                wgpu::ShaderModuleDescriptor {
+                    label: Some("Capture Sharpening Shader"),
+                    source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+                },
+                checks,
+            )
+        };
+        let pipelines = HALVES.map(|half| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("deconvolve"),
+                layout: Some(&pipeline_layout),
+                module: &module,
+                entry_point: Some("deconvolve"),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[("HALF", half as f64)],
+                    zero_initialize_workgroup_memory: false,
+                },
+                cache: None,
+            })
         });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("deconvolve"),
-            layout: Some(&pipeline_layout),
-            module: &module,
-            entry_point: Some("deconvolve"),
-            compilation_options: wgpu::PipelineCompilationOptions {
-                zero_initialize_workgroup_memory: false,
-                ..Default::default()
-            },
-            cache: None,
-        });
-        Self { layout, pipeline }
+        Self { layout, pipelines }
     }
 }
 
@@ -771,6 +911,13 @@ pub fn warm(device: &Arc<wgpu::Device>) -> Result<()> {
     with_kernels(device, |_| Ok(()))
 }
 
+struct Slot {
+    luma: wgpu::Buffer,
+    blend: wgpu::Buffer,
+    output: wgpu::Buffer,
+    staging: wgpu::Buffer,
+}
+
 fn deconvolve_gpu(
     kernels: &Kernels,
     context: &DecodeGpu,
@@ -793,50 +940,52 @@ fn deconvolve_gpu(
     }
 
     let input_usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
-    let luma = storage(
-        device,
-        "Capture Luma",
-        (input_rows * w * 4) as u64,
-        input_usage,
-    );
-    let blend = storage(
-        device,
-        "Capture Blend",
-        (input_rows * w * 4) as u64,
-        input_usage,
-    );
-    let output = storage(
-        device,
-        "Capture Stops",
-        (band_rows * w * 4) as u64,
-        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-    );
-    let staging = storage(
-        device,
-        "Capture Readback",
-        (band_rows * w * 4) as u64,
-        wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-    );
-    let mut taps = [[0f32; 4]; MAX_TAPS];
-    for (slot, &tap) in taps.iter_mut().zip(&kernel.taps) {
+    let (input_bytes, band_bytes) = ((input_rows * w * 4) as u64, (band_rows * w * 4) as u64);
+    let slots: [Slot; 2] = std::array::from_fn(|_| Slot {
+        luma: storage(device, "Capture Luma", input_bytes, input_usage),
+        blend: storage(device, "Capture Blend", input_bytes, input_usage),
+        output: storage(
+            device,
+            "Capture Stops",
+            band_bytes,
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        ),
+        staging: storage(
+            device,
+            "Capture Readback",
+            band_bytes,
+            wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        ),
+    });
+    let mut taps = [[0f32; 4]; MAX_TAPS + 4];
+    for (slot, &tap) in taps[2..]
+        .iter_mut()
+        .zip(&kernel.taps[..2 * kernel.half + 1])
+    {
         slot[0] = tap;
     }
+    let pipeline = &kernels.pipelines[HALVES
+        .iter()
+        .position(|&half| half == kernel.half)
+        .unwrap_or(HALVES.len() - 1)];
 
     let mut stops = vec![0f32; w * h];
+    let mut pending: Option<(&Slot, &mut [f32], Option<wgpu::SubmissionIndex>)> = None;
     for (band, out) in stops.chunks_mut(band_rows * w).enumerate() {
+        let slot = &slots[band % 2];
         let out_top = band * band_rows;
         let out_rows = out.len() / w;
         let top = out_top.saturating_sub(border);
         let bottom = (out_top + out_rows + border).min(h);
         upload(
             queue,
-            &luma,
+            &slot.luma,
             0,
             bytemuck::cast_slice(&planes.luma[top * w..bottom * w]),
         )?;
         upload(
             queue,
-            &blend,
+            &slot.blend,
             0,
             bytemuck::cast_slice(&planes.blend[top * w..bottom * w]),
         )?;
@@ -856,9 +1005,9 @@ fn deconvolve_gpu(
             layout: &kernels.layout,
             entries: &[
                 whole(0, &uniform),
-                whole(1, &luma),
-                whole(2, &blend),
-                whole(3, &output),
+                whole(1, &slot.luma),
+                whole(2, &slot.blend),
+                whole(3, &slot.output),
             ],
         });
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -866,34 +1015,50 @@ fn deconvolve_gpu(
         });
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&kernels.pipeline);
+            pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &bind_group, &[]);
             pass.dispatch_workgroups(w.div_ceil(inner) as u32, out_rows.div_ceil(inner) as u32, 1);
         }
-        let bytes = (out.len() * 4) as u64;
-        encoder.copy_buffer_to_buffer(&output, 0, &staging, 0, bytes);
+        encoder.copy_buffer_to_buffer(&slot.output, 0, &slot.staging, 0, (out.len() * 4) as u64);
         let submission = queue.submit(Some(encoder.finish()));
-        let slice = staging.slice(..bytes);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |result| {
-            let _ = tx.send(result);
-        });
-        device
-            .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
-                timeout: Some(Duration::from_secs(60)),
-            })
-            .map_err(|e| anyhow!("Capture sharpening poll failed: {}", e))?;
-        rx.recv()?
-            .map_err(|e| anyhow!("Capture sharpening readback failed: {}", e))?;
-        {
-            let mapped = slice.get_mapped_range();
-            let target: &mut [u8] = bytemuck::cast_slice_mut(out);
-            target.copy_from_slice(&mapped);
-        }
-        staging.unmap();
         release((uniform, bind_group));
+        if let Some((slot, out, submission)) = pending.replace((slot, out, submission)) {
+            read_stops(device, &slot.staging, out, submission)?;
+        }
     }
-    release((luma, blend, output, staging));
+    if let Some((slot, out, submission)) = pending {
+        read_stops(device, &slot.staging, out, submission)?;
+    }
+    release(slots);
     Ok(stops)
+}
+
+fn read_stops(
+    device: &wgpu::Device,
+    staging: &wgpu::Buffer,
+    out: &mut [f32],
+    submission: Option<wgpu::SubmissionIndex>,
+) -> Result<()> {
+    let slice = staging.slice(..(out.len() * 4) as u64);
+    let (tx, rx) = std::sync::mpsc::channel();
+    slice.map_async(wgpu::MapMode::Read, move |result| {
+        let _ = tx.send(result);
+    });
+    device
+        .poll(wgpu::PollType::Wait {
+            submission_index: submission,
+            timeout: Some(Duration::from_secs(60)),
+        })
+        .map_err(|e| anyhow!("Capture sharpening poll failed: {}", e))?;
+    rx.recv()?
+        .map_err(|e| anyhow!("Capture sharpening readback failed: {}", e))?;
+    {
+        let mapped = slice
+            .get_mapped_range()
+            .map_err(|e| anyhow!("Capture sharpening map range failed: {}", e))?;
+        let target: &mut [u8] = bytemuck::cast_slice_mut(out);
+        target.copy_from_slice(&mapped);
+    }
+    staging.unmap();
+    Ok(())
 }

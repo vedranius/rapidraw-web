@@ -1,17 +1,17 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { FileInput, ChevronDown, ChevronLeft, ChevronRight, Film, Settings } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import debounce from 'lodash.debounce';
 import Switch from '../../ui/Switch';
 import ExportButton from '../../ui/ExportButton';
 import Dropdown from '../../ui/Dropdown';
 import Slider from '../../ui/Slider';
-import SegmentedControl from '../../ui/SegmentedControl';
 import PanelSection from '../../ui/PanelSection';
-import ColorField, { normalizeHexColor, useParsedTextField } from '../../ui/ColorField';
+import ColorField, { useParsedTextField } from '../../ui/ColorField';
 import ValidatedNumberInput from '../../ui/ValidatedNumberInput';
 import {
   BorderBasis,
@@ -31,6 +31,7 @@ import {
   HDR_FILE_FORMATS,
   EXPORT_COLOR_SPACES,
   ExportColorSpace,
+  LAST_USED_PRESET_ID,
 } from '../../../types/export';
 import { Invokes } from '../../../types/invokes';
 import { SelectedImage } from '../../../types/editor';
@@ -39,7 +40,7 @@ import { Panel } from '../../../types/ui';
 import ExportPresetsList from './ExportPresetsList';
 import VideoExportSection from './VideoExportSection';
 import WatermarkSection from './WatermarkSection';
-import { useExportSettings } from '../../../hooks/useExportSettings';
+import { lastUsedPreset, saveLastUsedPreset, useExportSettings } from '../../../hooks/useExportSettings';
 import { useOsPlatform } from '../../../hooks/useOsPlatform';
 import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
 import Text from '../../ui/Text';
@@ -48,7 +49,13 @@ import { TextColors, TextVariants, TextWeights } from '../../../types/typography
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { isVideoPath, photoEditorImage, useVideoKind } from '../../../store/videoIntegration';
-import { VideoExportTarget, isVideoExportBusy, useVideoExportStore } from '../../../store/videoExport';
+import {
+  VideoExportTarget,
+  changeVideoOutput,
+  isVideoExportBusy,
+  useVideoExportStore,
+  videoOutputOf,
+} from '../../../store/videoExport';
 import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } from '../../immich/ImmichExportOptions';
 import { prepareImmichExport } from '../../../utils/immichApi';
 import { formatBytes } from '../../../utils/formatBytes';
@@ -66,7 +73,18 @@ interface ExportPanelProps {
   onClose?: () => void;
 }
 
+interface OutputFields {
+  destination: string;
+  subfolder: string;
+  filenameTemplate: string;
+  setDestination(value: string): void;
+  setSubfolder(value: string): void;
+  setFilenameTemplate(value: string): void;
+}
+
 const MAX_PAD_RATIO = 1000;
+
+const FILE_FORMAT_OPTIONS = FILE_FORMATS.map((format: FileFormat) => ({ label: format.name, value: format.id }));
 
 function parseRatio(value: string): number | null {
   const parsed = Number(value.trim().replace(',', '.'));
@@ -80,10 +98,17 @@ function parsePercent(value: string): number | null {
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= MAX_BORDER_PERCENT ? parsed : null;
 }
 
-function parseDpi(value: string): number | null {
-  const parsed = Number(value.trim());
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_EXPORT_DPI ? parsed : null;
-}
+const MAX_RESIZE_VALUE = 65535;
+
+const wholeNumberParser =
+  (max: number) =>
+  (value: string): number | null => {
+    const parsed = Number(value.trim());
+    return Number.isInteger(parsed) && parsed > 0 && parsed <= max ? parsed : null;
+  };
+
+const parseDpi = wholeNumberParser(MAX_EXPORT_DPI);
+const parseResizeValue = wholeNumberParser(MAX_RESIZE_VALUE);
 
 export default function ExportPanel({
   exportState,
@@ -136,7 +161,6 @@ export default function ExportPanel({
   );
 
   const {
-    restored,
     fileFormat,
     setFileFormat,
     jpegQuality,
@@ -209,38 +233,14 @@ export default function ExportPanel({
   const adjustmentsRef = useRef(useEditorStore.getState().adjustments);
 
   const [isAdvancedExpanded, setIsAdvancedExpanded] = useState(false);
-  const initDone = useRef(false);
+  const exportPresets = appSettings?.exportPresets ?? [];
+  const lastExportPath = lastUsedPreset(appSettings)?.lastExportPath ?? null;
 
-  useEffect(() => {
-    if (initDone.current || restored || appSettings === null || !isVisible) return;
-    initDone.current = true;
-    const lastUsed = appSettings.exportPresets?.find((p) => p.id === '__last_used__');
-    if (lastUsed) {
-      handleApplyPreset(lastUsed);
-    }
-  }, [appSettings, handleApplyPreset, isVisible, restored]);
-
-  const saveLastUsedPreset = useCallback(
-    (exportPath: string) => {
-      if (!appSettings) return;
-      const lastUsedPreset: ExportPreset = {
-        ...currentSettingsObject,
-        id: '__last_used__',
-        name: '__last_used__',
-        lastExportPath: exportPath,
-      };
-      const updatedPresets = [
-        ...(appSettings.exportPresets ?? []).filter((p) => p.id !== '__last_used__'),
-        lastUsedPreset,
-      ];
-      onSettingsChange({ ...appSettings, exportPresets: updatedPresets });
-    },
-    [appSettings, currentSettingsObject, onSettingsChange],
-  );
+  const rememberExport = (folder: string | null) =>
+    saveLastUsedPreset(folder ? { ...currentSettingsObject, lastExportPath: folder } : currentSettingsObject);
 
   const padRatioWidthField = useParsedTextField(padRatioWidth, setPadRatioWidth, parseRatio);
   const padRatioHeightField = useParsedTextField(padRatioHeight, setPadRatioHeight, parseRatio);
-  const padColorField = useParsedTextField(padColor, setPadColor, normalizeHexColor);
 
   const padRatioWidthValue = padRatioWidthField.parsed;
   const padRatioHeightValue = padRatioHeightField.parsed;
@@ -251,10 +251,11 @@ export default function ExportPanel({
       : null;
 
   const dpiField = useParsedTextField(dpi, setDpi, parseDpi);
+  const resizeValueField = useParsedTextField(resizeValue, setResizeValue, parseResizeValue);
+  const isResizeValid = !enableResize || resizeValueField.parsed !== null;
 
   const borderHorizontalField = useParsedTextField(borderHorizontalPercent, setBorderHorizontalPercent, parsePercent);
   const borderVerticalField = useParsedTextField(borderVerticalPercent, setBorderVerticalPercent, parsePercent);
-  const borderColorField = useParsedTextField(borderColor, setBorderColor, normalizeHexColor);
 
   const borderHorizontalValue = borderHorizontalField.parsed;
   const borderVerticalValue = borderVerticalField.parsed;
@@ -284,7 +285,10 @@ export default function ExportPanel({
         : null;
   const isAndroid = osPlatform === 'android';
   const canExportToImmich = useImmichExportAvailable() && !isAndroid;
-  const destination = destinationType === 'immich' && !canExportToImmich ? 'customFolder' : destinationType;
+  const usableDestination = (type: string) => (type === 'immich' && !canExportToImmich ? 'customFolder' : type);
+  const destination = usableDestination(destinationType);
+  const videoOutput = useVideoExportStore(useShallow(videoOutputOf));
+  const videoLastExportPath = useVideoExportStore((state) => state.lastExportPath);
   const immichExport = useImmichExportChoice();
   const activePanels = useUIStore((state) => state.activePanels);
   const isPanelReallyActive = Object.values(activePanels).includes(Panel.Export);
@@ -435,7 +439,7 @@ export default function ExportPanel({
     isLibraryContext,
   ]);
 
-  const handleVariableClick = (variable: string) => {
+  const handleVariableClick = (variable: string, setFilenameTemplate: (value: string) => void) => {
     if (!filenameInputRef.current) return;
     const input: HTMLInputElement = filenameInputRef.current;
     const start = Number(input.selectionStart);
@@ -449,7 +453,11 @@ export default function ExportPanel({
     }, 0);
   };
 
-  const renderOutputSections = (target: string, disabled: boolean, source: 'photos' | VideoExportTarget['kind']) => (
+  const renderOutputSections = (
+    output: OutputFields,
+    disabled: boolean,
+    source: 'photos' | VideoExportTarget['kind'],
+  ) => (
     <>
       {(source !== 'project' || canExportToImmich) && (
         <PanelSection title={t('export.sections.destination')}>
@@ -462,15 +470,17 @@ export default function ExportPanel({
                   : []),
                 ...(canExportToImmich ? [{ label: t('immich.export.destination'), value: 'immich' }] : []),
               ]}
-              value={target || 'customFolder'}
-              onChange={(val) => setDestinationType(val as string)}
+              value={output.destination || 'customFolder'}
+              onChange={(val) => output.setDestination(val as string)}
               disabled={disabled}
               className="w-full"
             />
 
-            {target === 'immich' && <ImmichExportOptions disabled={disabled} showOriginal={source === 'photos'} />}
+            {output.destination === 'immich' && (
+              <ImmichExportOptions disabled={disabled} showOriginal={source === 'photos'} />
+            )}
 
-            {target === 'originalFolder' && (
+            {output.destination === 'originalFolder' && (
               <div className="flex items-center gap-3 pl-2 border-l-2 border-surface">
                 <Text variant={TextVariants.label} className="whitespace-nowrap min-w-[70px]">
                   {t('export.destination.subfolder')}
@@ -478,9 +488,9 @@ export default function ExportPanel({
                 <input
                   className="w-full bg-surface border border-transparent rounded-md px-3 py-2 text-sm text-text-primary focus:outline-hidden truncate"
                   disabled={disabled}
-                  onChange={(e) => setSubfolder(e.target.value)}
+                  onChange={(e) => output.setSubfolder(e.target.value)}
                   type="text"
-                  value={subfolder || ''}
+                  value={output.subfolder}
                   placeholder={t('export.destination.subfolderPlaceholder')}
                 />
               </div>
@@ -494,10 +504,10 @@ export default function ExportPanel({
           <input
             className="w-full bg-surface border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
             disabled={disabled}
-            onChange={(e) => setFilenameTemplate(e.target.value)}
+            onChange={(e) => output.setFilenameTemplate(e.target.value)}
             ref={filenameInputRef}
             type="text"
-            value={filenameTemplate}
+            value={output.filenameTemplate}
           />
           <div className="flex flex-wrap gap-2 mt-2">
             {FILENAME_VARIABLES.map((variable: string) => (
@@ -505,7 +515,7 @@ export default function ExportPanel({
                 className="px-2 py-1 bg-surface text-text-secondary text-xs rounded-md hover:bg-card-active transition-colors disabled:opacity-50"
                 disabled={disabled}
                 key={variable}
-                onClick={() => handleVariableClick(variable)}
+                onClick={() => handleVariableClick(variable, output.setFilenameTemplate)}
               >
                 {variable}
               </button>
@@ -541,8 +551,6 @@ export default function ExportPanel({
       watermark: watermarkExportSettings(watermark),
       dpi,
     };
-
-    const lastExportPath = appSettings?.exportPresets?.find((p) => p.id === '__last_used__')?.lastExportPath;
 
     try {
       const selectedFormat: any = FILE_FORMATS.find((f) => f.id === fileFormat);
@@ -593,17 +601,16 @@ export default function ExportPanel({
 
       if (isAndroid || outputFolderOrFile) {
         if (!isAndroid) {
-          if (isOriginalFolder || isImmich) {
-            saveLastUsedPreset(lastExportPath || '');
-          } else {
-            const dir = shouldChooseOutputFile
-              ? outputFolderOrFile.substring(
-                  0,
-                  Math.max(outputFolderOrFile.lastIndexOf('/'), outputFolderOrFile.lastIndexOf('\\')),
-                )
-              : outputFolderOrFile;
-            if (dir) saveLastUsedPreset(dir);
-          }
+          rememberExport(
+            isOriginalFolder || isImmich
+              ? null
+              : shouldChooseOutputFile
+                ? outputFolderOrFile.substring(
+                    0,
+                    Math.max(outputFolderOrFile.lastIndexOf('/'), outputFolderOrFile.lastIndexOf('\\')),
+                  )
+                : outputFolderOrFile,
+          );
         }
 
         setExportState({
@@ -649,7 +656,7 @@ export default function ExportPanel({
     }
   };
 
-  const canExport = numImages > 0 && isPadValid && isBorderValid;
+  const canExport = numImages > 0 && isPadValid && isBorderValid && isResizeValid;
   const isLut = fileFormat === FileFormats.Cube;
   const itemLabel = isLut ? t('export.labels.lut') : t('export.labels.image');
   const itemLabelPlural = isLut ? t('export.labels.lut_plural') : t('export.labels.image_plural');
@@ -657,10 +664,10 @@ export default function ExportPanel({
   const panelHeader = <PanelHeader title={t('export.title')} />;
 
   if (videoTarget) {
-    const lastExportPath = appSettings?.exportPresets?.find((p) => p.id === '__last_used__')?.lastExportPath ?? null;
+    const videoType = usableDestination(videoOutput.destinationType);
     const videoDestination =
-      destination === 'immich' || (destination === 'originalFolder' && videoTarget.kind === 'videos')
-        ? destination
+      videoType === 'immich' || (videoType === 'originalFolder' && videoTarget.kind === 'videos')
+        ? videoType
         : 'customFolder';
     return (
       <div className={panelClassName}>
@@ -669,12 +676,11 @@ export default function ExportPanel({
           target={videoTarget}
           output={{
             destination: videoDestination,
-            subfolder: subfolder || '',
-            filenameTemplate,
-            lastExportPath,
+            subfolder: videoOutput.subfolder,
+            filenameTemplate: videoOutput.filenameTemplate,
+            lastExportPath: videoLastExportPath,
             immichAlbum: immichExport.album,
           }}
-          onExportStarted={(folder) => saveLastUsedPreset(folder ?? lastExportPath ?? '')}
           notice={
             videoTarget.kind === 'videos' &&
             videoPaths.length < selectionPaths.length && (
@@ -689,7 +695,17 @@ export default function ExportPanel({
             )
           }
         >
-          {renderOutputSections(videoDestination, isVideoExporting, videoTarget.kind)}
+          {renderOutputSections(
+            {
+              ...videoOutput,
+              destination: videoDestination,
+              setDestination: (destinationType) => changeVideoOutput({ destinationType }),
+              setSubfolder: (subfolder) => changeVideoOutput({ subfolder }),
+              setFilenameTemplate: (filenameTemplate) => changeVideoOutput({ filenameTemplate }),
+            },
+            isVideoExporting,
+            videoTarget.kind,
+          )}
         </VideoExportSection>
       </div>
     );
@@ -716,20 +732,30 @@ export default function ExportPanel({
               </div>
             )}
             <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
-              <ExportPresetsList
-                appSettings={appSettings}
-                onSettingsChange={onSettingsChange}
+              <Text variant={TextVariants.heading} className="mb-2">
+                {t('ui.exportPresets.heading')}
+              </Text>
+              <ExportPresetsList<ExportPreset>
+                presets={exportPresets.filter((preset) => preset.id !== LAST_USED_PRESET_ID)}
                 currentSettings={currentSettingsObject}
                 onApplyPreset={handleApplyPreset}
+                onPresetsChange={(presets) =>
+                  appSettings &&
+                  onSettingsChange({
+                    ...appSettings,
+                    exportPresets: [...presets, ...exportPresets.filter((preset) => preset.id === LAST_USED_PRESET_ID)],
+                  })
+                }
               />
             </div>
 
-            <PanelSection title={t('export.sections.fileSettings')}>
-              <SegmentedControl<string>
-                options={FILE_FORMATS.map((format: FileFormat) => ({ id: format.id, label: format.name }))}
+            <PanelSection title={t('export.sections.format')}>
+              <Dropdown
+                options={FILE_FORMAT_OPTIONS}
                 value={fileFormat}
                 onChange={setFileFormat}
                 disabled={isExporting}
+                className="w-full"
               />
               {[FileFormats.Jpeg, FileFormats.Webp, FileFormats.Jxl].includes(fileFormat as FileFormats) && (
                 <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
@@ -765,7 +791,18 @@ export default function ExportPanel({
               )}
             </PanelSection>
 
-            {renderOutputSections(destination, isExporting, 'photos')}
+            {renderOutputSections(
+              {
+                destination,
+                subfolder,
+                filenameTemplate,
+                setDestination: setDestinationType,
+                setSubfolder,
+                setFilenameTemplate,
+              },
+              isExporting,
+              'photos',
+            )}
 
             {fileFormat !== FileFormats.Cube && (
               <>
@@ -821,11 +858,10 @@ export default function ExportPanel({
                         </Text>
                       )}
                       <ColorField
-                        color={borderColor}
-                        disabled={isExporting}
-                        field={borderColorField}
                         label={t('export.border.color')}
-                        onColorChange={setBorderColor}
+                        value={borderColor}
+                        onChange={setBorderColor}
+                        disabled={isExporting}
                       />
                     </div>
                   )}
@@ -860,11 +896,10 @@ export default function ExportPanel({
                         </Text>
                       )}
                       <ColorField
-                        color={padColor}
-                        disabled={isExporting}
-                        field={padColorField}
                         label={t('export.pad.backgroundColor')}
-                        onColorChange={setPadColor}
+                        value={padColor}
+                        onChange={setPadColor}
+                        disabled={isExporting}
                       />
                     </div>
                   )}
@@ -885,13 +920,11 @@ export default function ExportPanel({
                           disabled={isExporting}
                           className="w-full"
                         />
-                        <input
-                          className="w-24 bg-surface text-center rounded-md p-2 border border-surface focus:border-accent focus:ring-accent text-text-secondary focus:text-text-primary"
+                        <ValidatedNumberInput
+                          ariaLabel={t('export.resize.pixels')}
                           disabled={isExporting}
-                          min="1"
-                          onChange={(e) => setResizeValue(parseInt(e?.target?.value))}
-                          type="number"
-                          value={resizeValue}
+                          field={resizeValueField}
+                          max={MAX_RESIZE_VALUE}
                         />
                         <Text variant={TextVariants.label}>{t('export.resize.pixels')}</Text>
                       </div>

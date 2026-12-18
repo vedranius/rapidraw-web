@@ -184,7 +184,8 @@ const TB_CLIP_BAND: f32 = 0.1;
 const TB_CLIP_FLAT: f32 = 0.02;
 const TB_CLIP_LO: f32 = 0.0005;
 const TB_CLIP_HI: f32 = 0.0015;
-const TB_CLIP_FOOTAGE_HI: f32 = 0.02;
+const TB_FOOTAGE_WHITE: f32 = 24.0;
+const TB_FOOTAGE_KEY: f32 = -2.4739;
 const TB_CLIP_HEADROOM: f32 = 8.0;
 const TB_CLIP_NEAR_LO: f32 = 0.25;
 const TB_CLIP_NEAR_HI: f32 = 1.0;
@@ -213,13 +214,43 @@ fn tb_upsample(p: vec2<i32>, level: f32, level_channel: i32) -> vec4<f32> {
     return total / weight_sum;
 }
 
+const TILE_HALO: i32 = 4;
+const TILE_SIDE: i32 = 8 + 2 * TILE_HALO;
+
+var<workgroup> tile_a: array<f32, 256>;
+var<workgroup> tile_b: array<f32, 256>;
+
+fn fill_tile(group: vec2<u32>, local: u32, dims: vec2<i32>) {
+    let origin = vec2<i32>(group) * 8 - vec2<i32>(TILE_HALO);
+    for (var t = i32(local); t < TILE_SIDE * TILE_SIDE; t = t + 64) {
+        let q = clamp(origin + vec2<i32>(t % TILE_SIDE, t / TILE_SIDE), vec2<i32>(0), dims - vec2<i32>(1));
+        tile_a[t] = textureLoad(src_a, q, 0).x;
+        tile_b[t] = textureLoad(src_b, q, 0).x;
+    }
+}
+
+fn tile_index(local: vec2<u32>, offset: vec2<i32>) -> i32 {
+    let at = vec2<i32>(local) + vec2<i32>(TILE_HALO) + offset;
+    return at.y * TILE_SIDE + at.x;
+}
+
 @compute @workgroup_size(8, 8, 1)
-fn tb_bilateral(@builtin(global_invocation_id) id: vec3<u32>) {
+fn tb_bilateral(
+    @builtin(global_invocation_id) id: vec3<u32>,
+    @builtin(local_invocation_id) lid: vec3<u32>,
+    @builtin(local_invocation_index) local: u32,
+    @builtin(workgroup_id) group: vec3<u32>,
+) {
     let dims = vec2<i32>(textureDimensions(dst));
+    let radius = i32(params.radius);
+    let tiled = radius <= TILE_HALO;
+    if (tiled) {
+        fill_tile(group.xy, local, dims);
+    }
+    workgroupBarrier();
     let p = vec2<i32>(id.xy);
     if (p.x >= dims.x || p.y >= dims.y) { return; }
 
-    let radius = i32(params.radius);
     let sigma = max(f32(radius) * 0.5, 0.5);
     let own = textureLoad(src_a, p, 0).xy;
     let centre = textureLoad(src_b, p, 0).x;
@@ -227,10 +258,20 @@ fn tb_bilateral(@builtin(global_invocation_id) id: vec3<u32>) {
     var weight_sum = 0.0;
     for (var j = -radius; j <= radius; j = j + 1) {
         for (var i = -radius; i <= radius; i = i + 1) {
-            let c = clamp(p + vec2<i32>(i, j), vec2<i32>(0), dims - vec2<i32>(1));
-            let d = (textureLoad(src_b, c, 0).x - centre) / params.eps;
+            var a: f32;
+            var b: f32;
+            if (tiled) {
+                let k = tile_index(lid.xy, vec2<i32>(i, j));
+                a = tile_a[k];
+                b = tile_b[k];
+            } else {
+                let c = clamp(p + vec2<i32>(i, j), vec2<i32>(0), dims - vec2<i32>(1));
+                a = textureLoad(src_a, c, 0).x;
+                b = textureLoad(src_b, c, 0).x;
+            }
+            let d = (b - centre) / params.eps;
             let w = exp(-f32(i * i + j * j) / (2.0 * sigma * sigma) - 0.5 * d * d);
-            total += textureLoad(src_a, c, 0).x * w;
+            total += a * w;
             weight_sum += w;
         }
     }
@@ -415,8 +456,14 @@ fn tb_peak(@builtin(local_invocation_index) li: u32) {
         below += bin;
     }
     let clipped = f32(atomicLoad(&tb_clipped));
-    let confidence = smoothstep(TB_CLIP_LO, select(TB_CLIP_HI, TB_CLIP_FOOTAGE_HI, params.footage != 0u), clipped / f32(count));
-    textureStore(dst, vec2<u32>(2u, 0u), vec4<f32>(peak + (1.0 - confidence) * TB_CLIP_HEADROOM, confidence, peak, key));
+    var confidence = smoothstep(TB_CLIP_LO, TB_CLIP_HI, clipped / f32(count));
+    var white = peak + (1.0 - confidence) * TB_CLIP_HEADROOM;
+    if (params.footage != 0u) {
+        confidence = 0.0;
+        white = TB_FOOTAGE_WHITE;
+        key = TB_FOOTAGE_KEY;
+    }
+    textureStore(dst, vec2<u32>(2u, 0u), vec4<f32>(white, confidence, peak, key));
 }
 
 @compute @workgroup_size(8, 8, 1)

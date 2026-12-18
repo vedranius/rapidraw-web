@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-22.04, os: linux, arch: x86_64, exe: '' }      # starija glibc → radi i na novijim distribucijama
+          - { runner: ubuntu-22.04, os: linux, arch: x86_64, exe: '' } # starija glibc → radi i na novijim distribucijama
           - { runner: ubuntu-22.04-arm, os: linux, arch: aarch64, exe: '' }
           - { runner: windows-latest, os: windows, arch: x86_64, exe: .exe }
     runs-on: ${{ matrix.runner }}
@@ -40,12 +40,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release --manifest-path rrweb/fuse/Cargo.toml
       - uses: actions/upload-artifact@v4
-        with: { name: 'fuse-${{ matrix.os }}-${{ matrix.arch }}', path: 'rrweb/fuse/target/release/rrweb-fuse${{ matrix.exe }}' }
+        with:
+          {
+            name: 'fuse-${{ matrix.os }}-${{ matrix.arch }}',
+            path: 'rrweb/fuse/target/release/rrweb-fuse${{ matrix.exe }}',
+          }
 
   server:
     name: Server bundle (web UI + relay)
     needs: fuse
-    if: ${{ !cancelled() }}   # bez rrweb-fuse bundle i dalje radi, samo bez načina "na zahtjev"
+    if: ${{ !cancelled() }} # bez rrweb-fuse bundle i dalje radi, samo bez načina "na zahtjev"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +91,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       APPIMAGE_EXTRACT_AND_RUN: 1
-      NO_STRIP: true   # kao upstream build.yml: linuxdeploy-ov strip ne zna nove ELF sekcije
+      NO_STRIP: true # kao upstream build.yml: linuxdeploy-ov strip ne zna nove ELF sekcije
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ env.REF }}' }
@@ -138,7 +142,7 @@ jobs:
       - run: npx vite build --config rrweb/vite.web.config.mjs
       - run: npm ci --omit=dev --no-audit --no-fund
         working-directory: rrweb/relay
-      - run: cargo build --release --manifest-path rrweb/fuse/Cargo.toml   # "na zahtjev" preko WinFsp-a
+      - run: cargo build --release --manifest-path rrweb/fuse/Cargo.toml # "na zahtjev" preko WinFsp-a
       - run: node rrweb/bundle/prepare.mjs
       - name: Version
         shell: bash
@@ -155,8 +159,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, arch: arm64 }        # Apple Silicon
-          - { runner: macos-15-intel, arch: x64 }    # Intel (kao upstream release.yml)
+          - { runner: macos-15, arch: arm64 } # Apple Silicon
+          - { runner: macos-15-intel, arch: x64 } # Intel (kao upstream release.yml)
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -193,7 +197,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ env.TAG }}', fetch-depth: 0 }   # povijest + origin/main za popis promjena
+        with: { ref: '${{ env.TAG }}', fetch-depth: 0 } # povijest + origin/main za popis promjena
       - uses: actions/download-artifact@v4
         with: { path: dist, merge-multiple: true }
       - name: Release notes

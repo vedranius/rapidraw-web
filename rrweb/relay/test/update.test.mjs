@@ -28,6 +28,12 @@ test('installKind', () => {
   assert.equal(installKind({ platform: 'linux', env: {}, execPath: '/usr/bin/rrweb-node', exists: () => true }).kind, 'deb');
   assert.equal(installKind({ platform: 'linux', env: {}, execPath: '/usr/bin/rrweb-node', exists: () => false }).kind, 'rpm');
   assert.equal(installKind({ platform: 'linux', env: {}, execPath: '/home/u/node/bin/node' }), null);
+  // extracted AppImage (no FUSE): APPDIR from AppRun, or the bridge's own path
+  assert.deepEqual(installKind({ platform: 'linux', env: { APPDIR: '/opt/rr/squashfs-root' }, execPath: '/opt/rr/squashfs-root/usr/bin/rrweb-node', exists: (f) => f === '/opt/rr/squashfs-root/AppRun' }),
+    { kind: 'appdir', dir: '/opt/rr/squashfs-root' });
+  assert.deepEqual(installKind({ platform: 'linux', env: {}, execPath: '/home/u/rr/usr/bin/rrweb-node', exists: (f) => f === '/home/u/rr/AppRun' }),
+    { kind: 'appdir', dir: '/home/u/rr' });
+  assert.equal(pickAsset([{ name: 'x_linux_x64.AppImage' }], { kind: 'appdir' }, 'x64').name, 'x_linux_x64.AppImage');
 });
 
 test('pickAsset', () => {
