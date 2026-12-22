@@ -416,9 +416,17 @@ function replay(ws, req) {
   for (const [n, , s] of recentEvents) if (n > from) ws.send(s);
 }
 
+// Which RapidRAW a tab talks to. After a restart of RapidRAW its editor has no photo open, while the tab still shows
+// one: every preview failed ("No original image loaded") until the page was reloaded. A tab that sees another id opens
+// its photo again (rrweb/shim/transport.ts, src/agent/McpHost.tsx).
+let backendId = '';
+const backendMessage = () => JSON.stringify({ event: '__rr_backend', payload: { id: backendId } });
+
 wssBridge.on('connection', (ws) => {
   if (bridge) bridge.close();
   bridge = ws;
+  backendId = randomBytes(6).toString('hex');
+  clients.forEach((c) => c.send(backendMessage()));
   quiet(ws, 'bridge');
   console.log('[relay] bridge connected');
   ws.send(JSON.stringify(libraryState()));
@@ -495,6 +503,7 @@ wssClient.on('connection', (ws, req) => {
   quiet(ws, 'client');
   keepalive(ws, 'client');
   replay(ws, req);
+  if (bridge) ws.send(backendMessage());
   console.log(`[relay] client +1 (${clients.size})`);
   ws.on('message', async (data) => {
     let id, cmd, args;
