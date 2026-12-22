@@ -9,6 +9,10 @@ allowed-tools: photo.inspect, photo.denoise, photo.auto-tone, photo.histogram, p
 
 1. Inspect EXIF ISO and the histogram. Do not denoise ISO 100–400 unless the
    user explicitly asks; it removes detail for no reason.
+   If the frame is part of a burst, merge the burst first (AI clients:
+   `rapidraw_merge`, `kind: "burstDenoise"`, 4 to 12 frames, `copyEditFrom` the
+   edited frame): four frames halve the noise without softening detail. Then
+   little or no denoise is needed.
 2. For ISO 1600–12800 use AI denoise 30–55. For extreme noise use 55–70 and
    accept a softer file rather than a plastic one.
 3. After denoising, open the saved file. Add sharpness 8–20 and clarity 0–8

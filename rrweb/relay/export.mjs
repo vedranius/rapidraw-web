@@ -68,6 +68,14 @@ function check(schema, value, name) {
 
 export const pickExport = (args) => Object.fromEntries(['folder', ...Object.keys(EXPORT_PROPERTIES)].map((k) => [k, args[k]]).filter(([, v]) => v !== undefined));
 
+/** An output folder may be new: then its nearest existing parent has to be inside the photo folders */
+export async function checkFolder(folder, checkPath) {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder) || folder.split(/[/\\]/).includes('..')) fail('folder must be an absolute path on the server, without ..');
+  for (let d = path.resolve(folder); ; d = path.dirname(d)) {
+    try { await checkPath(d); return; } catch (e) { if (e.code !== 'ENOENT' || path.dirname(d) === d) throw e; }
+  }
+}
+
 /** Every check that needs no photo decoded; checkPath throws for paths outside the photo folders */
 export async function checkExport(exp, paths, checkPath) {
   for (const [k, v] of Object.entries(exp)) if (EXPORT_PROPERTIES[k] && v !== undefined && v !== null) check(EXPORT_PROPERTIES[k], v, k);

@@ -73,7 +73,8 @@ i učitaj u *Settings → Capabilities → Skills*.
 | `rapidraw_apply_adjustments` | deep-merge patcha bilo kojih adjustmenta (slideri, krivulje, HSL, color grading, maske); vrijednosti izvan raspona se odbijaju | ne |
 | `rapidraw_process` | **posao**: maske, denoise po izmjerenom šumu, export, automatska provjera i jedan popravak svake fotke | ne |
 | `rapidraw_analyze` | **posao**: šum svake fotke i koliko bi trajala svaka od 4 brzine | ne |
-| `rapidraw_export` | **posao**: export sa spremljenim uređivanjima i provjerom datoteka | ne |
+| `rapidraw_export` | **posao**: export sa spremljenim uređivanjima i provjerom datoteka; formati, prostori boja, HDR, vodeni žig, postojeće datoteke (vidi poglavlje 4) | ne |
+| `rapidraw_merge` | **posao**: spaja više fotki iste scene (burst denoise, panorama, HDR, duga ekspozicija, focus stack) i traži u mapi fotke za spajanje (vidi poglavlje 4) | ne |
 | `rapidraw_ai_mask` | **posao**: AI maska (subjekt, lice, nebo, prednji plan, tekst) na mnogo fotki, ista maska se zamjenjuje | ne |
 | `rapidraw_erase` | **posao**: Quick Erase bez taba: makne ruku, mobitel, stalak ili znak (pravokutnik ili poligon u udjelima 0..1 slike iz `rapidraw_preview`), nađe cijeli objekt u pravokutniku; brisanja se mogu i maknuti (`remove`) | ne |
 | `rapidraw_ai_review` | **posao**: jeftini vision model na serveru (Claude Haiku ili Gemini Flash) ocjenjuje granične fotke | ne |
@@ -187,6 +188,53 @@ veličini exporta (`fastDenoise`), ne na punih 26 MP.
 **Automatska provjera** svake izvezene datoteke: bijela ili crna slika, "zgnječen" subjekt u sredini, pravilna
 mreža (šavovi pločica denoisea), denoise bez učinka. S `autoFix` se fotka jednom popravi (ekspozicija, sjene,
 drugi denoise) i izveze ponovno; što ostane, vidi se u `problems` sažetka.
+
+**Opcije exporta** (`rapidraw_export` i `export` u `rapidraw_process`; bez njih je sve kao dosad: JPEG 90, sRGB,
+metapodaci ostaju, ništa se ne prepisuje):
+
+| Opcija | Vrijednosti |
+|---|---|
+| `format`, `quality` | `jpeg`, `png`, `tiff` (`tiffBitDepth` 8 ili 16), `webp`, `jxl` (100 je bez gubitaka), `avif` (samo sRGB, bez izbora kvalitete i bez metapodataka), `cube` (LUT) |
+| `colorSpace` | `srgb`, `displayP3`, `adobeRgb`, `proPhotoRgb`, `rec2020` |
+| `hdr`, `hdrHeadroom` | JPEG s gain mapom (na običnom ekranu izgleda normalno, na HDR ekranu svjetla sjaje) ili JPEG XL u Rec. 2020 PQ |
+| `longEdge` ili `resize` | duža stranica, ili kraća stranica, širina, visina |
+| `metadata`, `dpi` | `keep`, `removeGps`, `strip` |
+| `filenameTemplate` | `{original_filename}`, `{sequence}`, `{sequence:4}`, `{YYYY}{MM}{DD}`... (redni broj ide po redoslijedu `paths`) |
+| `onConflict` | `createUnique` (zadano), `skip`, `overwriteIfChanged` (ponovno izveze samo promijenjene fotke, za ažuriranje galerije), `overwrite`. U mapu s originalima prepisivanje se odbija |
+| `watermark`, `border`, `pad` | tekst ili logo, okvir, dopuna do omjera (npr. `4:5` za Instagram) |
+| `alsoOriginal`, `exportMasks`, `preserveFolders` | i verzija prije uređivanja, maske, iste podmape kao kod originala |
+| `estimate` | ništa ne izvozi, samo procijeni ukupnu veličinu |
+
+S okvirom ili dopunom, i za AVIF koji server ne zna pročitati, provjera gleda razvijenu fotku (samo svjetlinu), što
+piše u `qa.checked: "preview"`. LUT se ne provjerava. Izoštravanje pri exportu RapidRAW nema.
+
+**Spajanje fotki (`rapidraw_merge`)**. Originali ostaju netaknuti; nova datoteka se sprema pokraj prve fotke: DNG iz
+RAW-ova (uređuje se kao RAW), 16-bitni TIFF iz ostalih.
+
+- `burstDenoise`: 2 do 64 fotke istog bursta u jednu čistu. Za ISO 6400 i više to je najčišći rezultat: 4 fotke
+  prepolove šum i ništa ne izmisle. Ono što se miče uzima se iz najoštrije fotke. `noise` u sažetku pokazuje šum prije i
+  poslije. RapidRAW spojeni DNG ne izoštrava pri razvijanju kao RAW, pa mu po potrebi dodaj malo oštrine.
+  Nema ni ugrađeni JPEG prema kojem RapidRAW usklađuje boje RAW-a (`cameraMatch`), pa kreće blaži i s nešto drugačijim
+  bojama nego pojedina fotka (vrijedi za svaki DNG iz spajanja).
+- `panorama`: `projection`, `boundaryWarp`, `exposureCompensation`; `hdr`: bracket; `longExposure`: burst u tragove
+  svjetla; `focusStack`: `method` `detail` ili `smooth`.
+
+Tijek: `find` pretraži mapu po vremenu i ekspoziciji (burstovi, bracketi, moguće panorame), prijedloge provjeri na malim
+verzijama i ništa ne spaja. `preview` napravi pregled, i to za najviše 4 različite postavke (`variants`), a `show` ga vrati
+kao slike. `merge` s `jobId` pregleda sprema bez ponovne analize ako je pregled mlađi od 10 minuta. `copyEditFrom` na
+rezultat prenosi izgled jedne od fotki (bez maski, izreza i denoisea). RapidRAW drži samo jedno spajanje odjednom: ako je
+prozor za spajanje otvoren u pregledniku, AI dobije poruku da pričeka, i obratno. Prekid i greška uvijek oslobode
+memoriju.
+
+```
+rapidraw_merge {action: "find", folder: "/photos/2026-11-08", kinds: ["burst", "panorama"]}
+rapidraw_merge {action: "preview", kind: "burstDenoise", paths: [...8 fotki]}
+rapidraw_merge {action: "show", jobId: "j..."}
+rapidraw_merge {action: "merge", jobId: "j...", copyEditFrom: "/photos/2026-11-08/DSCF1234.RAF"}
+```
+
+Focus stack se ne može prepoznati iz EXIF-a, a satovi dviju kamera se ne usklađuju. Spajanje je teško za procesor i
+memoriju: na testnom računalu (4 jezgre, bez grafičke kartice) dva RAW-a od 21 MP trajala su 51 s uz oko 4 GB memorije.
 
 **Delegiranje po vrsti posla.** Server sam šalje svaki posao modelu koji mu odgovara, a glavni model sesije
 (npr. Opus u Claude Codeu) čita samo sažetke:

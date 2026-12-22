@@ -30,7 +30,7 @@ import { aiConfig, ask, reviewImages } from './vision.mjs';
 import { createLearning, sceneOf } from './learning.mjs';
 import { createApps } from './apps.mjs';
 import { createStudio, LOOKS } from './studio.mjs';
-import { EXPORT_PROPERTIES, pickExport, checkExport, estimateExport } from './export.mjs';
+import { EXPORT_PROPERTIES, pickExport, checkExport, checkFolder, estimateExport } from './export.mjs';
 import { createMerge, MERGE_TOOL } from './merge.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -702,7 +702,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         throw new Error(`Ask the user which speed they want, then pass mode: ${Object.entries(MODES).map(([k, v]) => `"${k}" ${v}`).join('; ')}; or "keep" (leave each photo's denoise). rapidraw_analyze gives the time of each mode for these photos.`);
       }
       if (exp && !allowRisky) throw new Error(`Exporting writes files into ${exp.folder}: confirm the folder and size with the user, then pass allowRisky=true.`);
-      if (exp) await checkPath(exp.folder);
+      if (exp) await checkFolder(exp.folder, checkPath);
       if (args.adjustments) checkPatch(args.adjustments);
       for (const patch of Object.values(args.perPhoto ?? {})) checkPatch(patch);
       for (const m of args.aiMasks ?? []) if (m.patch) checkPatch(m.patch, true);
@@ -729,7 +729,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
     async rapidraw_export(args) {
       const { paths, folder, allowRisky, estimate, qa = true, autoFix = false } = args;
       if (!allowRisky && !estimate) throw new Error(`Exporting writes files into ${folder}: confirm the folder and size with the user, then pass allowRisky=true.`);
-      await checkPath(folder);
+      await checkFolder(folder, checkPath);
       for (const p of paths) await checkPath(p);
       const exp = exportOpts(pickExport(args));
       await checkExport(exp, [...new Set(paths)], checkPath);

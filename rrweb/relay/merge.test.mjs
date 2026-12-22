@@ -58,7 +58,7 @@ test('EXIF as RapidRAW writes it', () => {
 
 test('find: bursts, brackets and possible panoramas; RAW before JPEG; single photos and changes of zoom are left alone', () => {
   const { sets } = findSets([
-    ...[0, 1, 2, 3, 4].map((i) => at(`burst${i}.RAF`, 10, { ms: `${i}0` })), at('burst0.JPG', 10),
+    ...[0, 1, 2, 3, 4].map((i) => at(`burst${i}.RAF`, 10, { ms: `${i}0` })), at('burst0.JPG', 10), at('burst0_Burst.dng', 10),
     at('single.RAF', 60),
     // two brackets of three, one after the other
     ...['1/125 s', '1/500 s', '1/30 s', '1/125 s', '1/500 s', '1/30 s'].map((t, i) => at(`br${i}.RAF`, 100 + i, { t, bias: ['0 EV', '-2 EV', '2 EV'][i % 3] })),
@@ -88,7 +88,7 @@ test('settings: defaults of the app, unknown and wrong ones are refused by kind'
 });
 
 test('of an edit only the look is copied', () => {
-  assert.deepEqual(copyableEdit({ exposure: 1, hsl: { reds: { hue: 4 } }, crop: {}, masks: [1], aiPatches: [1], aiDenoiseEnabled: true, rotation: 2, toneMapper: 'agx' }), { exposure: 1, hsl: { reds: { hue: 4 } } });
+  assert.deepEqual(copyableEdit({ exposure: 1, hsl: { reds: { hue: 4 } }, crop: {}, masks: [1], aiPatches: [1], aiDenoiseEnabled: true, rotation: 2, toneMapper: 'agx', cameraMatch: true }), { exposure: 1, hsl: { reds: { hue: 4 } } });
   assert.deepEqual(jpegSize(JPEG), { width: 80, height: 60 });
 });
 

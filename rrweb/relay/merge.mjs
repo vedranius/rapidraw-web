@@ -22,6 +22,8 @@ const CHECK_FRAMES = 6;
 const VIDEO = /\.(mp4|mov|m4v|avi|mkv|webm|mts|m2ts|mxf|braw|r3d)$/i;
 const RAW = /\.(raf|cr2|cr3|crw|nef|nrw|arw|sr2|srf|dng|orf|rw2|pef|srw|3fr|fff|iiq|rwl|x3f|erf|kdc|mrw|mos)$/i;
 
+const MERGED = /_(Burst|HDR|Pano|Stacked|LongExposure)(_\d+)?\.(dng|tiff)$/; // what save_merge writes, with the EXIF of a frame
+
 const bool = { type: 'boolean' };
 // the settings of each kind and their defaults: src/types/library.ts DEFAULT_MERGE_SETTINGS
 const KINDS = {
@@ -59,7 +61,7 @@ export const MERGE_TOOL = {
     variants: { type: 'array', maxItems: MAX_VARIANTS, items: settingsSchema, description: 'preview: compare settings, e.g. [{"projection": "cylindrical"}, {"projection": "perspective"}]' },
     jobId: { type: 'string', description: 'show, merge: a preview job' },
     variant: { type: 'integer', minimum: 0, description: 'show, merge: which variant of the preview (default: show all, merge the first)' },
-    copyEditFrom: { type: 'string', description: 'merge: one of the merged photos; its look (tone, colour, detail) is copied to the new file, without masks, crop, erasures and denoise' },
+    copyEditFrom: { type: 'string', description: 'merge: one of the merged photos; its look (tone, colour, detail) is copied to the new file, without masks, crop, erasures and denoise. The camera colour match of single RAWs does not exist for a merged DNG, so its colours still differ from the frame' },
     folder: { type: 'string', description: 'find: default the photo library' }, recursive: bool,
     kinds: { type: 'array', items: { enum: ['burst', 'bracket', 'panorama'] }, description: 'find: only these (default all)' },
     minFrames: { type: 'integer', minimum: 2, maximum: 20, description: 'find: smallest burst (default 3)' },
@@ -143,7 +145,7 @@ export function findSets(shots, { kinds = ['burst', 'bracket', 'panorama'], minF
   // RAW + JPEG of one shot: the RAW counts
   const byShot = new Map();
   for (const s of shots) {
-    if (s.path.includes('?vc=') || VIDEO.test(s.path)) continue;
+    if (s.path.includes('?vc=') || VIDEO.test(s.path) || MERGED.test(s.path)) continue;
     const key = path.join(path.dirname(s.path), path.parse(s.path).name).toLowerCase();
     const old = byShot.get(key);
     if (!old || (RAW.test(s.path) && !RAW.test(old.path))) byShot.set(key, s);
@@ -214,7 +216,7 @@ export function mergeWarnings(kind, shots) {
 }
 
 // Of an edit, what belongs to one frame and must not move to the merged picture
-const NOT_COPIED = /^(masks|aiPatches|crop|aspectRatio|rotation|orientationSteps|flip.*|transform.*|guidedPerspective|aiDenoise.*|aiUpscale.*|shakeReduction.*|lumaNoiseReduction|colorNoiseReduction|lens.*|relight.*|fog.*|motionBlur.*|negative.*|video|showClipping|toneMapper|baselineExposure|activeTools)$/;
+const NOT_COPIED = /^(masks|aiPatches|crop|aspectRatio|rotation|orientationSteps|flip.*|transform.*|guidedPerspective|aiDenoise.*|aiUpscale.*|shakeReduction.*|lumaNoiseReduction|colorNoiseReduction|lens.*|relight.*|fog.*|motionBlur.*|negative.*|video|showClipping|toneMapper|cameraMatch|baselineExposure|activeTools)$/;
 export const copyableEdit = (edit) => Object.fromEntries(Object.entries(edit).filter(([k]) => !NOT_COPIED.test(k)));
 
 // ---- the merges -----------------------------------------------------------------------------------------------
@@ -332,13 +334,18 @@ export function createMerge({ bridge, proc, defaults = {}, diff, checkPath, list
       if (Object.keys(edit).length) await proc.patchPhoto(summary.path, edit);
       summary.copiedEdit = Object.keys(edit);
     }
+    if (summary.path.endsWith('.dng') && (await proc.load(paths[0])).cameraMatch) {
+      summary.look = 'RapidRAW matches single RAWs to the camera\'s own JPEG colours; a merged DNG has no such JPEG, so it starts flatter and with other colours. Compare it with a frame in rapidraw_preview and correct contrast, temperature and hue.';
+    }
     if (kind === 'burstDenoise') {
       try {
         // the same look on one frame and on the result, both without noise reduction
         const look = await proc.load(summary.path);
         const one = await proc.measureSource(paths[0], { ...look, toneMapper: (await proc.load(paths[0])).toneMapper });
         const all = await proc.measureSource(summary.path, look);
-        summary.noise = { oneFrame: Math.round(one.noise * 100) / 100, merged: Math.round(all.noise * 100) / 100 };
+        summary.noise = { oneFrame: Math.round(one.noise * 100) / 100, merged: Math.round(all.noise * 100) / 100,
+          // RapidRAW's capture sharpening is for camera RAWs only, so a part of the difference is sharpness
+          ...(summary.path.endsWith('.dng') ? { note: 'Single RAWs are sharpened when developed, the merged DNG is not: add a little sharpness if it looks soft' } : {}) };
       } catch (e) { ctx.log(`noise not measured: ${e.message}`); }
     }
     ctx.result({ path: summary.path, ok: true });
