@@ -237,7 +237,7 @@ def title():
         base = {"chrome": (0.85, 0.87, 0.9), "gold": (1.0, 0.62, 0.2), "fire": (1.0, 0.45, 0.2)}[style]
         bsdf.inputs["Base Color"].default_value = (*base, 1)
         bsdf.inputs["Metallic"].default_value = 1
-        bsdf.inputs["Roughness"].default_value = 0.16
+        bsdf.inputs["Roughness"].default_value = 0.2
     if style == "fire":
         bsdf.inputs["Emission Color"].default_value = (*ca, 1)
         bsdf.inputs["Emission Strength"].default_value = 0.6
@@ -285,12 +285,12 @@ def title():
         ob.rotation_euler = (math.pi / 2 - math.radians(P.get("lean", 4)), tilt, 0)
     world((0.05, 0.055, 0.075), 1)
     # two coloured strips and a soft top light: what chrome needs to look like chrome
-    for loc, color, energy, size in (((-9, -9, 2), ca, 1400, 5), ((9, -9, 1), cb, 1400, 5), ((0, -12, 6), (1, 1, 1), 230, 6), ((0, -6, -8), ca, 350, 8)):
+    for loc, color, energy, size in (((-9, -9, 2), ca, 1400, 5), ((9, -9, 1), cb, 1400, 5), ((0, -12, 6), (1, 1, 1), 85, 6), ((0, -6, -8), ca, 350, 8)):
         l = bpy.data.lights.new("Strip", "AREA")
         l.color, l.energy, l.size = color, energy, size
         ob = bpy.data.objects.new("Strip", l)
         scene.collection.objects.link(ob)
-        ob.location = loc
+        ob.location = (loc[0], loc[1], c.z + loc[2] - 2.4)  # the letters look the same at the top and at the bottom
         aim(ob, Vector((c.x, 0, c.z)))
     scene.cycles.samples = P.get("samples", 48)
     scene.cycles.max_bounces = 4

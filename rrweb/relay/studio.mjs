@@ -2,7 +2,7 @@
 // and finds the performer with its AI mask, Blender renders light and lettering, GIMP filters, PhotoCraft builds the
 // layers. The looks are data (studio/looks.mjs); AI clients can send their own recipe in the same format.
 //
-// The photo and its sidecar are not changed (except by an explicitly asked denoise). For every photo and look a new
+// The photo and its sidecar are not changed. For every photo and look a new
 // JPEG and, unless switched off, a layered PSD is written; nothing existing is ever overwritten.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -186,8 +186,8 @@ export function checkRecipe(recipe) {
       for (const l of s.layers) {
         if (l.place !== undefined && !made.has(l.place)) throw new Error(`${at}: nothing named "${l.place}" was made before`);
         if (l.copy !== undefined && l.copy !== 'photo' && l.copy !== 'performer') throw new Error(`${at}: copy must be "photo" or "performer"`);
-        if (l.mask !== undefined && l.mask !== 'behind' && l.mask !== 'only') throw new Error(`${at}: mask must be "behind" or "only"`);
-        if ([l.place, l.copy, l.id, l.text, l.rim, l.fill].filter((v) => v !== undefined).length !== 1) throw new Error(`${at}: every layer needs exactly one of place, copy, fill, rim, text or id`);
+        if (l.mask !== undefined && !['behind', 'only', 'face', '$titleMask'].includes(l.mask)) throw new Error(`${at}: mask must be "behind", "only" or "face"`);
+        if ([l.place, l.copy, l.id, l.text, l.rim, l.line, l.fill].filter((v) => v !== undefined).length !== 1) throw new Error(`${at}: every layer needs exactly one of place, copy, fill, rim, line, text or id`);
         if (l.id !== undefined && (typeof l.id !== 'string' || /^(file|actions|view|help|window)\./.test(l.id))) throw new Error(`${at}: command ${l.id} is not for recipes`);
       }
       return;
@@ -234,8 +234,8 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
   }
 
   /** What the other programs start from: the developed photo, the performer's mask and the light colours */
-  async function develop(ctx, p, spec, dir, grade) {
-    const own = await proc.load(p);
+  async function develop(ctx, p, spec, dir, grade, clean) {
+    const own = { ...(await proc.load(p)), ...clean };
     const adj = grade ? { ...own, ...merge(own, grade) } : own;
     const longEdge = spec.longEdge;
     const [photo] = await proc.exportPhotos(ctx, [p], { folder: path.join(dir, 'photo'), format: 'tiff', longEdge, adjustments: adj });
@@ -300,6 +300,14 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
         const m = pending;
         pending = null;
         if (!m || !mask) return;
+        if (m.mask === 'face') {
+          // a soft oval over the head: the effect goes everywhere but there
+          const r = vars.headSize * H;
+          await run('select.rect', { x: Math.round(vars.x * W - r * 0.8), y: Math.round(vars.y * H - r), width: Math.round(r * 1.6), height: Math.round(r * 2), ellipse: true, feather: Math.max(1, Math.round(r * 0.35)) });
+          await run('layer.layerMask.hideSelection');
+          await run('select.deselect').catch(() => {});
+          return;
+        }
         await performer();
         if (m.expand) await run('select.modify.expand', { radius: Math.max(1, Math.round(m.expand)) });
         if (m.feather) await run('select.modify.feather', { radius: Math.max(0.3, m.feather) });
@@ -318,13 +326,30 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
           await run('type.create', { x: W * (l.x ?? 0.5), y: H * (l.y ?? 0.93), text: String(l.text), size: Math.round(size), color: l.color ?? '#ffffff', align: l.align ?? 'center', weight: l.weight ?? 900, ...(l.font ? { font: l.font } : {}), ...(l.name ? { name: l.name } : {}) });
           continue;
         }
-        if ((l.copy === 'performer' || l.rim) && !mask) { skip = true; continue; }
+        if ((l.copy === 'performer' || l.rim || l.line) && !mask) { skip = true; continue; }
         if (l.fill) {
           if (!(l.opacity > 0.01)) { skip = true; continue; }
           await run('layer.select', { layer: { ordinal: 'Frnt' } });
           await run('layer.newFillLayer.solidColor', { color: l.fill });
           await run('layer.setProps', { name: l.name ?? 'Colour', blend: l.blend ?? 'normal', opacity: Math.min(1, l.opacity) });
           if (l.mask && mask) { await run('layer.layerMask.delete').catch(() => {}); pending = l; }
+          continue;
+        }
+        if (l.line) {
+          // a drawn line around the body: the outline is smoothed first, so that hair and mask errors don't make it shake
+          const w = Math.max(1, Math.round(l.width ?? long * 0.003));
+          const smooth = Math.max(1, Math.round(l.smooth ?? long * 0.006));
+          await performer();
+          await run('select.modify.feather', { radius: smooth });
+          await run('select.refineEdge', { contrast: 85 });
+          await run('select.saveSelection', { name: 'inside' });
+          await run('select.modify.expand', { radius: w });
+          await run('select.loadSelection', { channel: 'inside', operation: 'subtract' });
+          if (l.soft) await run('select.modify.feather', { radius: Math.max(0.3, l.soft) });
+          await run('layer.select', { layer: { ordinal: 'Frnt' } });
+          await run('layer.newFillLayer.solidColor', { color: l.line });
+          await run('layer.setProps', { name: l.name ?? 'Line', blend: l.blend ?? 'screen', opacity: Math.min(1, (l.opacity ?? 1) * (l.fixed ? 1 : strength)) });
+          await run('channel.delete', { channel: 'inside' });
           continue;
         }
         if (l.rim) {
@@ -381,8 +406,12 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
     const [a, b] = [colors[0], colors[1] ?? colors[0]];
     const hueOf = (c) => Math.round(hsv(...[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)))[0]);
     const head = base.where?.head ?? [0.5, 0.42];
+    const [, top, , bottom] = base.where?.box ?? [0, 0.3, 1, 1];
     const vars = { x: head[0], y: head[1], a, b, deepA: hex(hueOf(a), 0.9, 0.38), title: spec.title ?? '', titleStyle: spec.titleStyle ?? 'chrome',
-      titleY: Math.min(0.42, Math.max(0.2, head[1] + 0.02)), seed: spec.seed ?? 7,
+      // with room above the head the letters stand behind it: it covers only the lower part of one or two of them.
+      // Without room they stand in front, at the bottom, where nothing hides them
+      ...(top >= 0.17 ? { titleY: Math.min(0.42, top - 0.02), titleMask: 'behind' } : { titleY: 0.84, titleMask: '' }),
+      headSize: Math.min(0.2, Math.max(0.05, (bottom - top) * 0.13)), seed: spec.seed ?? 7,
       ...toneVars(base.tones ?? { dark: 0.05, mid: 0.3, light: 0.9, backdrop: 0.14 }, base.lift) };
     vars.dimAll = Math.round(vars.dim * 35) / 100;
     const { width: W, height: H } = base.size;
@@ -455,8 +484,8 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
       const developed = new Map(); // grade -> file: looks with the same grade share one export
       try {
         ctx.progress(done.size, total, p);
-        if (spec.denoise && spec.denoise !== 'keep') await denoise(ctx, p, spec);
         const own = await proc.load(p);
+        const clean = await denoise(ctx, p, spec, own);
         const edited = spec.isEdited ? spec.isEdited(own) : false;
         const wantGrade = spec.grade === 'always' || (spec.grade !== 'never' && !edited);
         ctx.log(`${path.basename(p)}: RapidRAW finds the performer`);
@@ -471,7 +500,7 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
             const key = JSON.stringify(grade);
             if (!developed.has(key)) {
               ctx.log(`${path.basename(p)}: RapidRAW develops the photo${grade ? ` for ${l.title}` : ' with its own edit'}`);
-              const d = await develop(ctx, p, spec, path.join(dir, `d${developed.size}`), grade);
+              const d = await develop(ctx, p, spec, path.join(dir, `d${developed.size}`), grade, clean);
               developed.set(key, { ...d, size: await tiffSize(d.file), lift: grade ? found?.tones.lift ?? 0 : 0 });
             }
             Object.assign(r, await make(ctx, p, l, { ...found, colors: found?.colors ?? ['#ffb066', '#38c6ff'], ...developed.get(key) }, spec, dir), { ok: true, performer: found?.where ?? null });
@@ -497,12 +526,19 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
       note: 'Creative composites: light, sparks or letters were added that were not on stage. Say so when they are published next to reportage photos.' };
   }
 
-  async function denoise(ctx, p, spec) {
+  /** Denoise for the picture only (the edit of the photo is not changed); auto: by measured noise, unless the edit has it */
+  async function denoise(ctx, p, spec, own) {
+    const mode = spec.denoise ?? 'auto';
+    if (mode === 'keep' || (mode === 'auto' && own.aiDenoiseEnabled)) return {};
+    if (mode === 'none') return { aiDenoiseEnabled: false };
     let noise;
     try { noise = (await proc.measureSource(p)).noise; } catch { /* the ISO decides */ }
-    const iso = isoOf((await proc.exif([p]))[p]);
-    const d = chooseDenoise(spec.denoise, noise, iso);
-    if (d && d.method !== 'none') { ctx.log(`${path.basename(p)}: ${d.method} denoise`); await proc.patchPhoto(p, { aiDenoiseEnabled: true, aiDenoiseMethod: d.method, aiDenoiseAmount: d.amount }); }
+    let iso = 0;
+    try { iso = isoOf((await proc.exif([p]))[p]); } catch { /* the measure decides */ }
+    const d = chooseDenoise(mode === 'auto' ? 'mixed' : mode, noise, iso);
+    if (!d || d.method === 'none') return {};
+    ctx.log(`${path.basename(p)}: ${d.method === 'ai' ? 'AI' : 'BM3D'} denoise${iso ? ` (ISO ${iso})` : ''}`);
+    return { aiDenoiseEnabled: true, aiDenoiseMethod: d.method, aiDenoiseAmount: d.amount };
   }
 
   return { catalog, look, run, checkRecipe };
