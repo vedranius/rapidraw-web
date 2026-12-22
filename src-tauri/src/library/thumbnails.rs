@@ -285,7 +285,7 @@ fn analysis_preview_in_dir(
         return None;
     }
     let bytes = fs::read(&source_path).ok()?;
-    let preview = image_loader::safe_embedded_preview_fallback(&bytes, path_str)
+    let preview = image_loader::safe_embedded_preview_fallback(&bytes, path_str, 1024)
         .or_else(|| image::open(&source_path).ok())?;
     let preview = if preview.width().max(preview.height()) > 1024 {
         preview.thumbnail(1024, 1024)

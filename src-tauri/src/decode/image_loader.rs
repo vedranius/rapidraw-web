@@ -527,7 +527,11 @@ fn embedded_preview_fallback(bytes: &[u8], min_size: u32) -> Option<DynamicImage
         .or_else(|| crate::decode::raw_processing::extract_embedded_preview(bytes, min_size))
 }
 
-fn safe_embedded_preview_fallback(bytes: &[u8], path: &str, min_size: u32) -> Option<DynamicImage> {
+pub(crate) fn safe_embedded_preview_fallback(
+    bytes: &[u8],
+    path: &str,
+    min_size: u32,
+) -> Option<DynamicImage> {
     match panic::catch_unwind(panic::AssertUnwindSafe(|| {
         embedded_preview_fallback(bytes, min_size)
     })) {
