@@ -12,6 +12,7 @@ distances.
 
 1. Confirm identical dimensions and orientation.
 2. Merge with `photo.focus-stack`; the saved TIFF is next to the first frame.
+   AI clients: `rapidraw_merge` with `kind: "focusStack"` (`method` detail or smooth).
 3. Inspect for focus halos, ghosted edges or a soft frame. If a frame is
    misaligned, the stack may need to be redone; do not hide it with clarity.
 4. Finish gently: auto-tone, highlights -10 to -25, shadows +5 to +15,
