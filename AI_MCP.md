@@ -73,13 +73,20 @@ i učitaj u *Settings → Capabilities → Skills*.
 | `rapidraw_apply_adjustments` | deep-merge patcha bilo kojih adjustmenta (slideri, krivulje, HSL, color grading, maske); vrijednosti izvan raspona se odbijaju | ne |
 | `rapidraw_process` | **posao**: maske, denoise po izmjerenom šumu, export, automatska provjera i jedan popravak svake fotke | ne |
 | `rapidraw_analyze` | **posao**: šum svake fotke i koliko bi trajala svaka od 4 brzine | ne |
-| `rapidraw_export` | **posao**: export sa spremljenim uređivanjima i provjerom datoteka | ne |
+| `rapidraw_export` | **posao**: export sa spremljenim uređivanjima i provjerom datoteka; formati, prostori boja, HDR, vodeni žig, postojeće datoteke (vidi poglavlje 4) | ne |
+| `rapidraw_merge` | **posao**: spaja više fotki iste scene (burst denoise, panorama, HDR, duga ekspozicija, focus stack) i traži u mapi fotke za spajanje (vidi poglavlje 4) | ne |
 | `rapidraw_ai_mask` | **posao**: AI maska (subjekt, lice, nebo, prednji plan, tekst) na mnogo fotki, ista maska se zamjenjuje | ne |
 | `rapidraw_erase` | **posao**: Quick Erase bez taba: makne ruku, mobitel, stalak ili znak (pravokutnik ili poligon u udjelima 0..1 slike iz `rapidraw_preview`), nađe cijeli objekt u pravokutniku; brisanja se mogu i maknuti (`remove`) | ne |
 | `rapidraw_ai_review` | **posao**: jeftini vision model na serveru (Claude Haiku ili Gemini Flash) ocjenjuje granične fotke | ne |
+| `rapidraw_video` | video (reel, story, slideshow) od fotki i klipova: RapidRAW projekt `.rrproj` i MP4; rezovi na ritam glazbe, 3D pokret, natpisi, titlovi iz govora (vidi [poglavlje 7](#7-video-reel-od-fotki-i-klipova)) | ne |
 | `rapidraw_job` | stanje posla, `wait` (do 50 s), `cancel`, `resume`, `undo`, `list` | ne |
 | `rapidraw_rank` | boduje cijelu mapu AI cullingom (kompozicija, svjetlo, oštrina, scena), izbacuje duplikate iz burstova i mutne, vraća najboljih N s ISO-m; s `aesthetic` ocjenjuje i samu sliku (vidi dolje) | ne |
 | `rapidraw_set_library` | oznaka pick/reject, zvjezdice, boja, tagovi za više fotki odjednom (`includePairs`: i JPG para RAW-a) | ne |
+| `rapidraw_library` | pretraga cijelog kataloga po EXIF-u, ocjeni, ključnim riječima i tekstu, popis vrijednosti (datumi, aparati, mjesta), indeksiranje mape, duplikati s prijedlogom koji ostaje | ne |
+| `rapidraw_albums` | albumi, pametni albumi i grupe: popis, sadržaj, izrada, dodavanje, micanje, preimenovanje, brisanje albuma (nikad fotki) | ne |
+| `rapidraw_metadata` | naslov, opis, autor, copyright, mjesto i ključne riječi za cijeli set odjednom | ne |
+| `rapidraw_keywords` | stablo ključnih riječi (izrada, preimenovanje, premještanje, spajanje); **posao**: prijedlozi za fotke | ne |
+| `rapidraw_snapshots` | snimke stanja uređivanja, varijante, usporedba (i slikom), vraćanje, povijest, virtualne kopije | ne |
 | `rapidraw_commands` | katalog naredbi AI Editora i (s `reference: true`) svi ključevi i rasponi | ne |
 | `rapidraw_run` | plan naredbi AI Editora, korak po korak, sa snapshotom za undo (`async`: vraća jobId) | **da** |
 | `rapidraw_undo` | vraća sidecare na stanje prije `rapidraw_run` | **da** |
@@ -115,10 +122,65 @@ usporedi svaku fotku s opisima dobrih i loših kadrova te scene:
 - Odgovor po fotki ima `score` (ukupno), `technical` i `aesthetic` (0 do 1). Ako CLIP ne radi, poredak ostaje tehnički, a
   razlog piše u `aestheticNote`.
 
+### Biblioteka, albumi, metapodaci i snimke stanja
+
+**Pretraga.** Katalog radi nad mapama koje su mu dodane. `rapidraw_library {action: "index"}` doda mapu (zadano:
+fotobiblioteku) kao "Add folder" u aplikaciji i čita je u pozadini; bez toga se može pretraživati samo zadana mapa
+(`folder`), a pametni albumi i popisi vrijednosti ne rade. Sintaksa (ista kao u tražilici aplikacije):
+
+```
+type:raw iso>=3200 taken:2026-11-08              svi uvjeti vrijede
+(rating>=4 OR flag:pick) -flag:reject            OR velikim slovima, minus negira
+folder:"2026-11 Kreator" kw:"Bands|Kreator"      ključna riječ kao putanja
+focal:70..200 shutter<1/500 lens:50-140          rasponi, tekst sadrži
+taken>30d  added:7d  edited:no  caption:tekst    starije od 30 dana, zadnjih 7 dana
+```
+
+Nepoznato polje RapidRAW traži kao običan tekst; alat to javi u `warnings`.
+
+**Duplikati** (`action: "duplicates"`): grupe s istim podacima slike, uz `keep` i razlog (`why`). Prvo odlučuje rad na fotki
+(oznaka, uređivanje, ocjena, album), zatim mapa i ime. Grupe s `review` nisu jasne (obje kopije uređene, ista snimka
+u drugoj datoteci). Ništa se ne briše; `reject: true` samo stavi oznaku reject na ostale kopije jasnih grupa s te
+stranice, a `undo` je vraća.
+
+**Potpis i opis cijelog seta** jednim pozivom; upisuje se u sidecar i u svaki kasniji export:
+
+```json
+{"action": "write", "folder": "/foto/2026-11-08 Kreator", "query": "flag:pick", "title": "Kreator",
+ "caption": "Kreator, Tvornica kulture, Zagreb, 8. 11. 2026.", "creator": "Ime Prezime", "copyright": "© 2026 Ime Prezime",
+ "venue": "Tvornica kulture", "city": "Zagreb", "country": "Croatia", "countryCode": "HRV",
+ "addKeywords": ["Bands > Kreator"], "perPhoto": {"/foto/2026-11-08 Kreator/DSCF1234.RAF": {"caption": "Mille Petrozza"}}}
+```
+
+**Snimke stanja.** `create` spremi trenutno uređivanje ("Before") jedne fotke ili seta, s `variants` i do 8 varijanti bez
+promjene fotke; `compare` s `preview: true` pokaže dva stanja; `restore` prvo sam spremi stanje prije vraćanja, pa se
+uvijek može natrag. `copy` napravi virtualnu kopiju: putanja `<datoteka>?vc=<id>` radi u svim alatima.
+
+**Vraćanje.** Upis metapodataka, brisanje albuma ili snimke te promjene ključnih riječi vraćaju `undoId`; `{action: "undo", undoId}`
+istog alata vraća staro (čuva se zadnjih 60, u mapi `mcp-undo` konfiguracije).
+
+**Disk koji nije spojen.** Njegove fotke se i dalje mogu tražiti (`offline: true`), ali promjene se odbiju prije nego
+išta bude zapisano, s porukom koji disk nedostaje. Nakon spajanja RapidRAW ga primijeti u roku od minute
+(`{action: "status", seconds: 50}` čeka).
+
+### AI efekti bez otvorene kartice
+
+Magla (`fogEnabled`), relight (`relightEnabled` i `relightLights`), zamućenje pozadine (`lensBlurEnabled`), motion blur s dubinom, RapidRes (`aiUpscaleEnabled`) i Shake Reduction (`shakeReductionEnabled`) obična su polja uređivanja: upiši ih s `rapidraw_apply_adjustments` ili `rapidraw_process`. RapidRAW ih izračuna pri prvom `rapidraw_preview` ili izvozu. Ako izračun traje dulje od 45 s, pregled stigne bez efekta i to piše u odgovoru, a sljedeći poziv ga pokaže. Efekt iz nespremljenog prijedloga (`adjustments` u pregledu) ne vidi se, jer se računa samo za spremljeno uređivanje.
+
+AI maske imaju `invert` (sve osim odabranog) i vrstu `depth` (raspon udaljenosti, 0 je najdalje, 100 najbliže). Primjer, oštar izvođač i zoom u pozadini:
+
+```json
+{"paths": ["/foto/A.RAF"], "type": "foreground", "invert": true, "name": "Zoom", "patch": {"motionBlurType": "zoom", "motionBlurAmount": 40, "motionBlurLayer": "panning"}}
+```
+
+Gotovi recepti su u skillu *stage-atmosphere*. Bez grafičke kartice Shake Reduction i RapidRes na punoj fotografiji traju minutama.
+
 ### Sigurnost
 
 - Rizični koraci (`library.export`, `settings.reset`, `app.setting`) odbijaju se bez `allowRisky: true`, pa ih AI
   mora izričito zatražiti (i pitati tebe).
+- Brisanje albuma, ključne riječi, snimke stanja ili virtualne kopije također traži `allowRisky: true`. Fotke se ovim
+  alatima ne mogu obrisati.
 - Putanje izvan mapa s fotografijama se odbijaju; nepoznate naredbe i nepoznati adjustment ključevi također.
 - **Token**: programi na istom računalu ne trebaju token. Sve ostalo (drugo računalo, reverse proxy ili tunel
   poput `tailscale serve` ili cloudflared, preglednik) treba `Authorization: Bearer <token>` (ili `?token=`).
@@ -187,6 +249,53 @@ veličini exporta (`fastDenoise`), ne na punih 26 MP.
 **Automatska provjera** svake izvezene datoteke: bijela ili crna slika, "zgnječen" subjekt u sredini, pravilna
 mreža (šavovi pločica denoisea), denoise bez učinka. S `autoFix` se fotka jednom popravi (ekspozicija, sjene,
 drugi denoise) i izveze ponovno; što ostane, vidi se u `problems` sažetka.
+
+**Opcije exporta** (`rapidraw_export` i `export` u `rapidraw_process`; bez njih je sve kao dosad: JPEG 90, sRGB,
+metapodaci ostaju, ništa se ne prepisuje):
+
+| Opcija | Vrijednosti |
+|---|---|
+| `format`, `quality` | `jpeg`, `png`, `tiff` (`tiffBitDepth` 8 ili 16), `webp`, `jxl` (100 je bez gubitaka), `avif` (samo sRGB, bez izbora kvalitete i bez metapodataka), `cube` (LUT) |
+| `colorSpace` | `srgb`, `displayP3`, `adobeRgb`, `proPhotoRgb`, `rec2020` |
+| `hdr`, `hdrHeadroom` | JPEG s gain mapom (na običnom ekranu izgleda normalno, na HDR ekranu svjetla sjaje) ili JPEG XL u Rec. 2020 PQ |
+| `longEdge` ili `resize` | duža stranica, ili kraća stranica, širina, visina |
+| `metadata`, `dpi` | `keep`, `removeGps`, `strip` |
+| `filenameTemplate` | `{original_filename}`, `{sequence}`, `{sequence:4}`, `{YYYY}{MM}{DD}`... (redni broj ide po redoslijedu `paths`) |
+| `onConflict` | `createUnique` (zadano), `skip`, `overwriteIfChanged` (ponovno izveze samo promijenjene fotke, za ažuriranje galerije), `overwrite`. U mapu s originalima prepisivanje se odbija |
+| `watermark`, `border`, `pad` | tekst ili logo, okvir, dopuna do omjera (npr. `4:5` za Instagram) |
+| `alsoOriginal`, `exportMasks`, `preserveFolders` | i verzija prije uređivanja, maske, iste podmape kao kod originala |
+| `estimate` | ništa ne izvozi, samo procijeni ukupnu veličinu |
+
+S okvirom ili dopunom, i za AVIF koji server ne zna pročitati, provjera gleda razvijenu fotku (samo svjetlinu), što
+piše u `qa.checked: "preview"`. LUT se ne provjerava. Izoštravanje pri exportu RapidRAW nema.
+
+**Spajanje fotki (`rapidraw_merge`)**. Originali ostaju netaknuti; nova datoteka se sprema pokraj prve fotke: DNG iz
+RAW-ova (uređuje se kao RAW), 16-bitni TIFF iz ostalih.
+
+- `burstDenoise`: 2 do 64 fotke istog bursta u jednu čistu. Za ISO 6400 i više to je najčišći rezultat: 4 fotke
+  prepolove šum i ništa ne izmisle. Ono što se miče uzima se iz najoštrije fotke. `noise` u sažetku pokazuje šum prije i
+  poslije. RapidRAW spojeni DNG ne izoštrava pri razvijanju kao RAW, pa mu po potrebi dodaj malo oštrine.
+  Nema ni ugrađeni JPEG prema kojem RapidRAW usklađuje boje RAW-a (`cameraMatch`), pa kreće blaži i s nešto drugačijim
+  bojama nego pojedina fotka (vrijedi za svaki DNG iz spajanja).
+- `panorama`: `projection`, `boundaryWarp`, `exposureCompensation`; `hdr`: bracket; `longExposure`: burst u tragove
+  svjetla; `focusStack`: `method` `detail` ili `smooth`.
+
+Tijek: `find` pretraži mapu po vremenu i ekspoziciji (burstovi, bracketi, moguće panorame), prijedloge provjeri na malim
+verzijama i ništa ne spaja. `preview` napravi pregled, i to za najviše 4 različite postavke (`variants`), a `show` ga vrati
+kao slike. `merge` s `jobId` pregleda sprema bez ponovne analize ako je pregled mlađi od 10 minuta. `copyEditFrom` na
+rezultat prenosi izgled jedne od fotki (bez maski, izreza i denoisea). RapidRAW drži samo jedno spajanje odjednom: ako je
+prozor za spajanje otvoren u pregledniku, AI dobije poruku da pričeka, i obratno. Prekid i greška uvijek oslobode
+memoriju.
+
+```
+rapidraw_merge {action: "find", folder: "/photos/2026-11-08", kinds: ["burst", "panorama"]}
+rapidraw_merge {action: "preview", kind: "burstDenoise", paths: [...8 fotki]}
+rapidraw_merge {action: "show", jobId: "j..."}
+rapidraw_merge {action: "merge", jobId: "j...", copyEditFrom: "/photos/2026-11-08/DSCF1234.RAF"}
+```
+
+Focus stack se ne može prepoznati iz EXIF-a, a satovi dviju kamera se ne usklađuju. Spajanje je teško za procesor i
+memoriju: na testnom računalu (4 jezgre, bez grafičke kartice) dva RAW-a od 21 MP trajala su 51 s uz oko 4 GB memorije.
 
 **Delegiranje po vrsti posla.** Server sam šalje svaki posao modelu koji mu odgovara, a glavni model sesije
 (npr. Opus u Claude Codeu) čita samo sažetke:
@@ -283,7 +392,42 @@ Izgledi: `stadium-beams`, `inferno`, `prism`, `ghost-echo`, `headliner` (treba i
 
 ---
 
-## 7. Kako radi
+## 7. Video: reel od fotki i klipova
+
+`rapidraw_video` koristi RapidRAW-ov video editor bez otvorenog taba. AI klijentu je dovoljno reći npr. *"Od ovih 12
+fotki i 2 klipa složi reel 9:16 od 20 sekundi na ovu pjesmu, na kraju ime benda"*.
+
+| `action` | Što radi |
+|---|---|
+| `probe` | duljina, veličina, fps i zvuk klipova; tempo i ritam glazbe |
+| `create` | novi projekt `.rrproj` pokraj prve fotke (par sekundi) |
+| `preview` | nekoliko gotovih kadrova projekta, ili traka kadrova iz klipa ili gotovog videa |
+| `read` | što je na vremenskoj traci, i u projektu koji si sam složio |
+| `export` | **posao**: MP4 pokraj projekta, s `cancel` i `resume` |
+| `captions` | **posao**: govor u titlove, kao novi projekt; za sam klip vraća tekst s vremenima |
+| `status` | koji enkoderi rade, je li model za govor preuzet |
+
+```json
+{ "action": "create", "format": "9:16", "length": 20, "paths": ["/foto/a.jpg", "/foto/b.jpg", "/foto/klip.mp4"],
+  "music": { "path": "/foto/pjesma.mp3" }, "titles": [{ "text": "IME BENDA", "start": -3 }] }
+```
+
+- **Fotke** ulaze sa svojim RapidRAW uređivanjem. `adjustments` na pojedinoj stavci vrijede samo u videu.
+- **Pokret:** Ken Burns (zadano), `camera` (3D pokret s dubinom, dubina se računa jednom po fotki) ili `sweepLeft` i
+  `sweepRight` (klizi preko široke fotke, dobro za ležeće fotke u 9:16).
+- **Kadar:** kad bi u formatu nestalo više od 40 % slike, cijela slika stoji na zamućenoj pozadini. S `focus: [x, y]`
+  se umjesto toga reže oko te točke, npr. oko lica pjevača.
+- **Glazba:** rezovi padaju na dobe, zvuk klipova se utiša, a glazba na kraju stiša. Koristi glazbu koju smiješ objaviti.
+- **Titlovi iz govora:** model (oko 650 MB, 25 europskih jezika) preuzima se kod prvog korištenja i radi na serveru.
+  Pjevanje preko glasne glazbe ne prepoznaje pouzdano.
+- **Ništa se ne prepisuje i ne objavljuje.** Ako ime postoji, nova datoteka dobije broj (`Gig 2.mp4`).
+- **Uređivanje rukom:** `.rrproj` se otvara u RapidRAW **desktop** aplikaciji. U RapidRAW Webu (preglednik) video editor
+  nije dostupan, tamo se video slaže i mijenja samo preko AI klijenta.
+- Bez pravog GPU-a render je spor. Samo SDR.
+
+---
+
+## 8. Kako radi
 
 ```
 AI klijent ──MCP (HTTP POST /mcp, JSON-RPC)──▶ relay (rrweb/relay/mcp.mjs)

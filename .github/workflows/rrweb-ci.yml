@@ -25,6 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: npm }
       - run: node rrweb/check-shims.mjs
+      - run: node rrweb/check-commands.mjs
       - run: npm ci --no-audit --no-fund
       - name: Relay tests
         run: |

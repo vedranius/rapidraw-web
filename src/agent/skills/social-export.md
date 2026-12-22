@@ -15,4 +15,9 @@ allowed-tools: photo.inspect, photo.histogram, photo.crop, library.export, libra
    2560 for web. Keep metadata unless asked to strip GPS.
 4. Never export an unedited or accidentally underexposed frame. Verify the
    histogram first.
+   AI clients (`rapidraw_export`): `pad: {ratio: "4:5"}` fits a photo without
+   cropping, `watermark` adds a text or logo, `filenameTemplate`
+   "gig_{sequence:3}" numbers the set, `onConflict: "overwriteIfChanged"`
+   updates an earlier delivery, `estimate: true` gives the size beforehand.
+   Keep `colorSpace` srgb for social media.
 5. Report the folder and how many files were written.

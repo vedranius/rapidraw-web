@@ -1,6 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
-import { Adjustments, INITIAL_ADJUSTMENTS, INITIAL_MASK_ADJUSTMENTS } from '../utils/adjustments';
+import {
+  Adjustments,
+  INITIAL_ADJUSTMENTS,
+  INITIAL_MASK_ADJUSTMENTS,
+  createRelightLight,
+  type RelightLight,
+} from '../utils/adjustments';
 import { Invokes } from '../types/invokes';
 import { DEFAULT_MERGE_SETTINGS, type CullingSuggestions } from '../types/library';
 import type { Preset } from '../types/editor';
@@ -521,7 +527,7 @@ export async function executeAgentStep(
         name: String(params.name || `AI ${type}`),
         opacity: Number(params.opacity ?? 100),
         visible: true,
-        invert: false,
+        invert: params.invert === true,
         subMasks: [
           {
             id: subMaskId,
@@ -622,6 +628,12 @@ export async function executeAgentStep(
             jsAdjustments: state.adjustments,
           });
         }
+        if (Array.isArray(params.lights) && params.lights.length > 0) {
+          patch.relightLights = (params.lights as Array<Partial<RelightLight>>).map((light) => ({
+            ...createRelightLight(Number(light.x ?? 0.5), Number(light.y ?? 0.5)),
+            ...light,
+          }));
+        }
         if (params.ambient !== undefined) patch.relightAmbient = Number(params.ambient);
         if (params.softness !== undefined) patch.relightSoftness = Number(params.softness);
         if (params.shine !== undefined) patch.relightShine = Number(params.shine);
@@ -640,6 +652,44 @@ export async function executeAgentStep(
       }
       const message = await applySettingsPatch(patch, [path]);
       return { tool, ok: true, message: `${tool.split('.').pop()} enabled. ${message}` };
+    }
+
+    case 'photo.motion-blur': {
+      const patch: Record<string, unknown> = {
+        motionBlurType: ['linear', 'zoom', 'spin'].includes(String(params.type)) ? params.type : 'zoom',
+        motionBlurAmount: Number(params.amount ?? 35),
+      };
+      if (params.angle !== undefined) patch.motionBlurAngle = Number(params.angle);
+      if (params.highlights !== undefined) patch.motionBlurHighlights = Number(params.highlights);
+      return {
+        tool,
+        ok: true,
+        message: `Motion blur enabled. ${await applySettingsPatch(patch, pathsFrom(params, hooks))}`,
+      };
+    }
+
+    case 'photo.monochrome':
+    case 'photo.match-camera':
+    case 'photo.super-resolution':
+    case 'photo.shake-reduction': {
+      const paths = pathsFrom(params, hooks);
+      const enabled = params.enabled !== false;
+      const patch: Record<string, unknown> = {
+        'photo.monochrome': {
+          monochromeEnabled: enabled,
+          ...(params.film ? { monochromeFilm: params.film } : {}),
+          ...(params.mix ? { monochromeMix: params.mix } : {}),
+          ...(params.toning ? { monochromeToning: params.toning } : {}),
+        },
+        'photo.match-camera': { cameraMatch: enabled },
+        'photo.super-resolution': {
+          aiUpscaleEnabled: enabled,
+          ...(params.detail !== undefined ? { aiUpscaleDetail: Number(params.detail) } : {}),
+        },
+        'photo.shake-reduction': { shakeReductionEnabled: enabled },
+      }[tool];
+      const message = await applySettingsPatch(patch, paths);
+      return { tool, ok: true, message: `${enabled ? 'Enabled' : 'Disabled'}. ${message}`, data: { paths } };
     }
 
     case 'photo.denoise': {

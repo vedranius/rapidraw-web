@@ -2,14 +2,28 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
-## 1.21.1
+## 1.22.1
 
 Studio, after a second try on four concert RAWs (ISO 6400 to 12800):
 
 - **Noise is now removed on dark RAWs too.** They measured clean, because their noise shows only when the look brightens the photo; the ISO counts now as well. `denoise: "bm3d"` or `"ai"` always runs when asked for.
-- **The head is found by RapidRAW's face mask**, and without a visible face by the outline of the body. A raised arm is no longer taken for the head, which moved the effects and the band name.
+- **The head is found by RapidRAW's face mask**, and without a visible face by the outline of the body. In a group the big face near the middle counts. A raised arm is no longer taken for the head, which moved the effects and the band name.
 - **Glitch** keeps the whole head clean, also in profile.
+- **Many photos in one go no longer run out of memory:** the AI models are freed after every step. On a graphics card with 6 GB the fourth photo hung before. `rapidraw_process` with AI masks and AI denoise does the same.
+- **A job that is killed leaves nothing in the edit of a photo:** Studio works on a temporary copy.
 - **Light in one colour** gets a neighbouring colour (red with amber, blue with cyan) instead of the opposite one.
+
+## 1.22.0
+
+The new features of RapidRAW 1.7.4, for AI clients through the MCP server and without an open browser tab.
+
+- **`rapidraw_merge`: HDR, panorama, focus stack, burst denoise and long exposure.** It also finds the sets in a folder by itself (brackets, bursts, panoramas), and shows a preview before anything is saved.
+- **`rapidraw_video`: a video from photos, clips and music.** Cuts on the beat, slow zooms and a 3D camera move on stills, transitions, titles, captions from speech, vertical or wide. It writes an MP4 and a RapidRAW video project, which opens in the desktop app; the browser version of RapidRAW has no video editor.
+- **The library:** `rapidraw_library` searches with RapidRAW's query language and finds duplicates, `rapidraw_albums` makes albums and smart albums, `rapidraw_metadata` writes captions, credits and places for a whole set, `rapidraw_keywords` tidies and suggests keywords, and `rapidraw_snapshots` keeps versions of an edit, compares and restores them. Everything can be undone; photos are never deleted.
+- **More export options:** WebP, JPEG XL and AVIF, HDR JPEG with a gain map, Display P3 and other colour spaces, watermark, border, removing the location, numbered names, and skipping what did not change.
+- **Fog, relight, background blur, RapidRes, shake reduction, matching the camera's JPEG and black and white** now work for AI clients and in the AI Editor. AI masks can be inverted (blur everything except the performer) or chosen by distance. New skill *Stage Atmosphere*.
+- **Fixed:** effects set by an AI client did not show until the photo was opened in the editor, `{sequence}` in file names was always 1, a negative relight ambience was refused, and exporting into a new folder failed.
+- CI now compares every call of the web layer with RapidRAW's commands, so a changed command is found before a release.
 
 ## 1.21.0
 
