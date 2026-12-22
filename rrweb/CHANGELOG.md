@@ -2,6 +2,18 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.22.0
+
+The new features of RapidRAW 1.7.4, for AI clients through the MCP server and without an open browser tab.
+
+- **`rapidraw_merge`: HDR, panorama, focus stack, burst denoise and long exposure.** It also finds the sets in a folder by itself (brackets, bursts, panoramas), and shows a preview before anything is saved.
+- **`rapidraw_video`: a video from photos, clips and music.** Cuts on the beat, slow zooms and a 3D camera move on stills, transitions, titles, captions from speech, vertical or wide. It writes an MP4 and a RapidRAW video project, which opens in the desktop app; the browser version of RapidRAW has no video editor.
+- **The library:** `rapidraw_library` searches with RapidRAW's query language and finds duplicates, `rapidraw_albums` makes albums and smart albums, `rapidraw_metadata` writes captions, credits and places for a whole set, `rapidraw_keywords` tidies and suggests keywords, and `rapidraw_snapshots` keeps versions of an edit, compares and restores them. Everything can be undone; photos are never deleted.
+- **More export options:** WebP, JPEG XL and AVIF, HDR JPEG with a gain map, Display P3 and other colour spaces, watermark, border, removing the location, numbered names, and skipping what did not change.
+- **Fog, relight, background blur, RapidRes, shake reduction, matching the camera's JPEG and black and white** now work for AI clients and in the AI Editor. AI masks can be inverted (blur everything except the performer) or chosen by distance. New skill *Stage Atmosphere*.
+- **Fixed:** effects set by an AI client did not show until the photo was opened in the editor, `{sequence}` in file names was always 1, a negative relight ambience was refused, and exporting into a new folder failed.
+- CI now compares every call of the web layer with RapidRAW's commands, so a changed command is found before a release.
+
 ## 1.21.0
 
 - **Upstream RapidRAW v1.7.4 and everything after it is included** (39 commits): AI object removal that takes shadows and reflections along, a *Match camera* switch that starts RAWs with the look of the camera's own JPEG, HEIC on Linux, one brush with normal, flow and smart modes, offline drives in the library, much less graphics memory for the foreground mask, better focus stacks shot handheld, a 3D camera move for stills in video projects, and more. Details are in RapidRAW's README.

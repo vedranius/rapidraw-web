@@ -163,6 +163,18 @@ istog alata vraća staro (čuva se zadnjih 60, u mapi `mcp-undo` konfiguracije).
 išta bude zapisano, s porukom koji disk nedostaje. Nakon spajanja RapidRAW ga primijeti u roku od minute
 (`{action: "status", seconds: 50}` čeka).
 
+### AI efekti bez otvorene kartice
+
+Magla (`fogEnabled`), relight (`relightEnabled` i `relightLights`), zamućenje pozadine (`lensBlurEnabled`), motion blur s dubinom, RapidRes (`aiUpscaleEnabled`) i Shake Reduction (`shakeReductionEnabled`) obična su polja uređivanja: upiši ih s `rapidraw_apply_adjustments` ili `rapidraw_process`. RapidRAW ih izračuna pri prvom `rapidraw_preview` ili izvozu. Ako izračun traje dulje od 45 s, pregled stigne bez efekta i to piše u odgovoru, a sljedeći poziv ga pokaže. Efekt iz nespremljenog prijedloga (`adjustments` u pregledu) ne vidi se, jer se računa samo za spremljeno uređivanje.
+
+AI maske imaju `invert` (sve osim odabranog) i vrstu `depth` (raspon udaljenosti, 0 je najdalje, 100 najbliže). Primjer, oštar izvođač i zoom u pozadini:
+
+```json
+{"paths": ["/foto/A.RAF"], "type": "foreground", "invert": true, "name": "Zoom", "patch": {"motionBlurType": "zoom", "motionBlurAmount": 40, "motionBlurLayer": "panning"}}
+```
+
+Gotovi recepti su u skillu *stage-atmosphere*. Bez grafičke kartice Shake Reduction i RapidRes na punoj fotografiji traju minutama.
+
 ### Sigurnost
 
 - Rizični koraci (`library.export`, `settings.reset`, `app.setting`) odbijaju se bez `allowRisky: true`, pa ih AI

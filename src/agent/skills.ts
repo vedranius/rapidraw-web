@@ -11,6 +11,7 @@ import editorialColour from './skills/editorial-colour.md?raw';
 import socialExport from './skills/social-export.md?raw';
 import cullBurst from './skills/cull-burst.md?raw';
 import concertBestOf from './skills/concert-best-of.md?raw';
+import stageAtmosphere from './skills/stage-atmosphere.md?raw';
 import stageFireIce from './skills/stage-fire-ice.md?raw';
 import weddingDay from './skills/wedding-day.md?raw';
 import sportAction from './skills/sport-action.md?raw';
@@ -95,6 +96,7 @@ export const BUILT_IN_SKILLS: AgentSkill[] = [
   cullBurst,
   concertBestOf,
   stageFireIce,
+  stageAtmosphere,
   naturalLandscape,
 ].map((raw) => parseSkill(raw, true));
 

@@ -13,27 +13,42 @@ TONE / BASIC
 exposure -5..5 EV | brightness -5..5 (stops of midtone lift: +1 is already strong; never above 2) | contrast -100..100
 highlights -100..100 | shadows -100..100 | whites -100..100 | blacks -100..100
 toneMapper "agx" | "basic" | baselineExposure boolean
+cameraMatch boolean: RAW only, starts from the colours and contrast of the camera's own JPEG (good when the photographer likes the camera look)
 
 COLOUR
 temperature -100..100 | tint -100..100 | vibrance -100..100 | saturation -100..100 | hue -180..180
 hsl: {reds, oranges, yellows, greens, aquas, blues, purples, magentas} each {hue: -100..100, saturation: -100..100, luminance: -100..100}
 colorGrading: {balance -100..100, blending 0..100, shadows|midtones|highlights|global: {hue 0..360, saturation 0..100, luminance -100..100}}
 colorCalibration: {shadowsTint, redHue, redSaturation, greenHue, greenSaturation, blueHue, blueSaturation} (-100..100)
-whiteBalance: null or {temperature, tint} sampled values; do not invent unless asked
+whiteBalance: null or {temperature: 2000..50000 Kelvin, tint: -150..150}, absolute, RAW only; temperature and tint above are added to it. Prefer the relative ones unless a Kelvin value is asked for
 curves: {luma, red, green, blue} arrays of {x:0..255, y:0..255}; pointCurves for point mode
 parametricCurve: {luma, red, green, blue} each {darks, shadows, highlights, lights, whiteLevel, blackLevel, split1, split2, split3}
 curveMode: "point" | "parametric"
+
+BLACK AND WHITE
+monochromeEnabled boolean | monochromeFilm "neutral"|"panchromatic"|"balanced"|"orthoPanchromatic"|"extendedRed"|"orthochromatic"|"infrared"
+monochromeFilterHue 0..360 | monochromeFilterStrength 0..100 (coloured lens filter: red about 10, yellow 55, green 130)
+monochromeMix: {reds, oranges, yellows, greens, aquas, blues, purples, magentas} each -100..100 (brightness of that colour in grey; saves coloured stage light)
+monochromeToning: {shadowHue 0..360, shadowSaturation 0..100, highlightHue 0..360, highlightSaturation 0..100, balance -100..100}
 
 DETAIL
 clarity -100..100 | dehaze -100..100 | structure -100..100
 lumaNoiseReduction 0..100 | colorNoiseReduction 0..100
 sharpness -100..100 | sharpnessThreshold 0..80
+aiDenoiseEnabled boolean | aiDenoiseMethod "ai"|"bm3d" | aiDenoiseAmount 0..100 | aiDenoiseDetail 0..100
+aiUpscaleEnabled boolean | aiUpscaleDetail 0..100 (RapidRes: twice the width and height; for tight crops and large prints, slow)
+shakeReductionEnabled boolean (sharpens blur from a moving camera, not from a moving performer; slow)
 chromaticAberrationRedCyan -100..100 | chromaticAberrationBlueYellow -100..100
 
 EFFECTS / FINISHING
 grainAmount 0..100 | grainSize 0..100 | grainRoughness 0..100
 vignetteAmount -100..100 | vignetteMidpoint 0..100 | vignetteFeather 0..100 | vignetteRoundness -100..100 | vignetteCenterX 0..1 | vignetteCenterY 0..1
 glowAmount 0..100 | halationAmount 0..100 | flareAmount 0..100
+pixelateAmount 0..100 (mostly in a mask, to hide a face or a number)
+motionBlurType "linear"|"zoom"|"spin"|"smooth"|"shutter" | motionBlurAmount 0..100 | motionBlurAngle -90..90 | motionBlurHighlights 0..100 (light trails)
+motionBlurDepthEnabled boolean | motionBlurDepth 0..100 (near things blur more, as from a moving train)
+motionBlurLayer "auto"|"subject"|"panning"|"uniform": in a mask only, how the edge is filled ("subject": the masked thing moves; "panning": it is the background behind a sharp subject). Types "smooth", "shutter" and motionBlurShutter are for video
+negativeConversionEnabled boolean | negativeRedWeight 0.5..2 | negativeGreenWeight 0.5..2 | negativeBlueWeight 0.5..2 | negativeExposure -2..2 | negativeContrast 0.5..2.5 (scanned film only)
 lutData string|null | lutName string|null | lutPath string|null | lutIntensity 0..100 | lutSize number | lutIsSceneReferred boolean
 
 GEOMETRY / CROP / LENS
@@ -48,12 +63,13 @@ guidedPerspective {enabled:boolean, lines:Array<{id,type:"vertical"|"horizontal"
 
 AI / DEPTH / LIGHT
 lensBlurEnabled bool | lensBlurAmount 0..100 | lensBlurDiffusion 0..100 | lensBlurShape "circle"|"hexagon"|"octagon"|"ring"
-lensBlurDepthMap string|null | lensBlurMinDepth/MaxDepth/MinFade/MaxFade 0..100
-relightEnabled bool | relightNormalMap string|null | relightAmbient 0..100 | relightSoftness 0..100 | relightShine 0..100
+lensBlurDepthMap string|null | lensBlurMinDepth/MaxDepth/MinFade/MaxFade 0..100 (depth 0 farthest, 100 nearest)
+relightEnabled bool | relightNormalMap string|null | relightAmbient -100..100 (light of the scene itself; default -50) | relightSoftness 0..100 | relightShine 0..100
 relightShadows bool | relightShadowSoftness 0..100
-relightLights array of {id,type:"point"|"spot"|"directional",x,y,depth,intensity,radius,angle,elevation,cone,feather,temperature,tint,color}
+relightLights array of {id,type:"point"|"spot"|"directional",x 0..1,y 0..1,depth 0..100,intensity 0..100,radius 0..100,angle 0..360,elevation -180..180,cone 0..100,feather 0..100,temperature,tint,color "#rrggbb"}; x and y are fractions of the photo
 fogEnabled bool | fogDepthMap string|null | fogAmount 0..100 | fogStart 0..100 | fogDensity 0..100
 fogHeight 0..100 | fogVariation 0..100 | fogGlow 0..100 | fogTemperature -100..100 | fogTint -100..100
+Maps (…DepthMap, relightNormalMap) are made by RapidRAW when the effect is on: never set them.
 
 MASKS
 masks: Array<{id,name,opacity:0..100,visible:boolean,invert:boolean,subMasks:Array<{id,type,mode:"additive"|"subtractive"|"intersect",opacity,visible,invert,parameters}>,adjustments:MaskAdjustments}>
@@ -210,7 +226,8 @@ export const AGENT_TOOL_CATALOG: AgentToolDefinition[] = [
     category: 'mask',
     description:
       'Create a subject, sky, foreground or depth mask and apply local adjustments to it. Use for "brighten the subject", "darken the sky", "warm the foreground". Keep local edits modest.',
-    params: '{ type: "subject"|"sky"|"foreground"|"depth", name?: string, patch: MaskAdjustments, opacity?: 0..100 }',
+    params:
+      '{ type: "subject"|"sky"|"foreground"|"depth", name?: string, patch: MaskAdjustments, opacity?: 0..100, invert?: boolean }',
     examples: [
       '{"tool":"photo.ai-mask","params":{"type":"subject","name":"Subject lift","patch":{"exposure":0.18,"shadows":10}}}',
       '{"tool":"photo.ai-mask","params":{"type":"sky","name":"Sky drama","patch":{"exposure":-0.3,"contrast":12,"saturation":-8}}}',
@@ -239,8 +256,10 @@ export const AGENT_TOOL_CATALOG: AgentToolDefinition[] = [
     id: 'photo.ai-relight',
     label: 'AI relight',
     category: 'ai',
-    description: 'Enable relighting with a normal map and optional ambient/shine settings. Only when asked.',
-    params: '{ ambient?: 0..100, softness?: 0..100, shine?: 0..100 }',
+    description:
+      'Relight the photo with lights you place (x, y as fractions of the photo), e.g. a red and a blue stage light. ambient is the light already there: negative makes room for the new lights. Without lights it only gets darker. Only when asked.',
+    params:
+      '{ ambient?: -100..100, softness?: 0..100, shine?: 0..100, lights?: Array<{type?: "point"|"spot"|"directional", x: 0..1, y: 0..1, intensity?: 0..100, radius?: 0..100, color?: "#rrggbb"}> }',
     requiresImage: true,
   },
   {
@@ -249,6 +268,55 @@ export const AGENT_TOOL_CATALOG: AgentToolDefinition[] = [
     category: 'ai',
     description: 'Enable depth fog with amount, start, density, glow and temperature. Only when asked.',
     params: '{ amount?: 0..100, start?: 0..100, density?: 0..100, glow?: 0..100, temperature?: 0..100 }',
+    requiresImage: true,
+  },
+  {
+    id: 'photo.motion-blur',
+    label: 'Motion blur',
+    category: 'ai',
+    description:
+      'Add motion after the fact: "zoom" (burst towards the centre), "spin" or "linear" with an angle. It blurs the whole photo: to keep the performer sharp, use photo.ai-mask with type foreground, invert true and these motionBlur keys in its patch. Creative, only when asked.',
+    params:
+      '{ type?: "linear"|"zoom"|"spin", amount?: 0..100, angle?: -90..90, highlights?: 0..100, paths?: string[] }',
+    examples: ['{"tool":"photo.motion-blur","params":{"type":"zoom","amount":35}}'],
+    requiresImage: true,
+  },
+  {
+    id: 'photo.monochrome',
+    label: 'Black and white',
+    category: 'colour',
+    description:
+      'Convert to black and white with a film response. Under coloured stage light, brighten or darken single colours with mix instead of the exposure. enabled:false goes back to colour.',
+    params:
+      '{ enabled?: boolean, film?: "neutral"|"panchromatic"|"balanced"|"orthoPanchromatic"|"extendedRed"|"orthochromatic"|"infrared", mix?: {reds?..magentas?: -100..100}, toning?: {shadowHue, shadowSaturation, highlightHue, highlightSaturation, balance}, paths?: string[] }',
+    examples: ['{"tool":"photo.monochrome","params":{"film":"orthochromatic","mix":{"reds":25,"blues":-15}}}'],
+    requiresImage: true,
+  },
+  {
+    id: 'photo.match-camera',
+    label: 'Match the camera JPEG',
+    category: 'colour',
+    description:
+      'Start a RAW from the colours and contrast of the JPEG the camera embedded. Do it before other tone and colour edits. RAW files only.',
+    params: '{ enabled?: boolean, paths?: string[] }',
+    requiresImage: true,
+  },
+  {
+    id: 'photo.super-resolution',
+    label: 'RapidRes 2x',
+    category: 'operations',
+    description:
+      'Double the width and height with AI. For a tight crop or a large print, not for web sizes. Slow, so only when the pixels are needed.',
+    params: '{ enabled?: boolean, detail?: 0..100, paths?: string[] }',
+    requiresImage: true,
+  },
+  {
+    id: 'photo.shake-reduction',
+    label: 'Shake reduction',
+    category: 'operations',
+    description:
+      'Sharpen a photo blurred by camera shake at a slow shutter speed. It does not help a performer who moved, or missed focus. Slow.',
+    params: '{ enabled?: boolean, paths?: string[] }',
     requiresImage: true,
   },
   {

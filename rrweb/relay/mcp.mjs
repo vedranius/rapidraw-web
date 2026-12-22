@@ -33,6 +33,7 @@ import { createStudio, LOOKS } from './studio.mjs';
 import { EXPORT_PROPERTIES, pickExport, checkExport, checkFolder, estimateExport } from './export.mjs';
 import { createMerge, MERGE_TOOL } from './merge.mjs';
 import { createLibrary, LIBRARY_TOOLS } from './library.mjs';
+import { aiSteps, completeLights, createEffects, effectHints } from './effects.mjs';
 import { createVideo, VIDEO_TOOL } from './video.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -281,8 +282,8 @@ export const TOOLS = [
       adjustments: { type: 'object', description: 'Patch for every photo (the look), as rapidraw_apply_adjustments' },
       perPhoto: { type: 'object', description: '{ "<path>": patch } for single photos' },
       autoLens: { type: 'boolean' }, autoTone: { type: 'boolean', description: 'Auto tone with gentle limits by ISO (concert-safe)' },
-      aiMasks: { type: 'array', items: obj({ type: { enum: ['subject', 'face', 'sky', 'foreground', 'text'] }, name: { type: 'string' }, patch: { type: 'object' },
-        parts: { type: 'array', items: { type: 'string' } }, prompt: { type: 'string' }, grow: { type: 'number' }, feather: { type: 'number' } }, ['type']),
+      aiMasks: { type: 'array', items: obj({ type: { enum: ['subject', 'face', 'sky', 'foreground', 'text', 'depth'] }, name: { type: 'string' }, patch: { type: 'object' },
+        parts: { type: 'array', items: { type: 'string' } }, prompt: { type: 'string' }, grow: { type: 'number' }, feather: { type: 'number' }, invert: { type: 'boolean' }, minDepth: { type: 'number' }, maxDepth: { type: 'number' } }, ['type']),
         description: 'AI masks added to every photo (a mask with the same name is replaced, never duplicated), e.g. {type:"face", name:"Face lift", patch:{exposure:0.35}}' },
       export: obj({ folder: str('Absolute output folder'), ...EXPORT_PROPERTIES }, ['folder']),
       qa: { type: 'boolean', default: true }, autoFix: { type: 'boolean', default: true },
@@ -303,10 +304,12 @@ export const TOOLS = [
       qa: { type: 'boolean', default: true }, autoFix: { type: 'boolean', default: false },
       allowRisky: { type: 'boolean' } }, ['paths', 'folder']), annotations: { destructiveHint: true } },
   { name: 'rapidraw_ai_mask', title: 'AI masks on many photos (headless job)',
-    description: 'Adds an AI mask (subject, face, sky, foreground or text) with local adjustments to every given photo on the server, one photo at a time, without opening them in a tab. A mask with the same name is replaced, never duplicated. Background job: returns a jobId.',
-    inputSchema: obj({ paths: { type: 'array', items: { type: 'string' }, minItems: 1 }, type: { enum: ['subject', 'face', 'sky', 'foreground', 'text'] }, name: { type: 'string' },
+    description: 'Adds an AI mask (subject, face, sky, foreground, text, or depth: a range of distance) with local adjustments to every given photo on the server, one photo at a time, without opening them in a tab. A mask with the same name is replaced, never duplicated. Background job: returns a jobId.',
+    inputSchema: obj({ paths: { type: 'array', items: { type: 'string' }, minItems: 1 }, type: { enum: ['subject', 'face', 'sky', 'foreground', 'text', 'depth'] }, name: { type: 'string' },
       patch: { type: 'object', description: 'Local adjustments of the mask, e.g. {exposure: 0.35, shadows: 15}' }, parts: { type: 'array', items: { type: 'string' }, description: 'Face parts (default faceSkin)' },
-      prompt: { type: 'string', description: 'Text masks: what to select' }, grow: { type: 'number' }, feather: { type: 'number' } }, ['paths', 'type']),
+      prompt: { type: 'string', description: 'Text masks: what to select' }, grow: { type: 'number' }, feather: { type: 'number' },
+      invert: { type: 'boolean', description: 'Everything except it, e.g. type foreground with invert and {motionBlurType: "zoom", motionBlurAmount: 40} blurs only the background' },
+      minDepth: { type: 'number', minimum: 0, maximum: 100, description: 'Depth masks: from (0 is the farthest thing in the photo, 100 the nearest; default 0)' }, maxDepth: { type: 'number', minimum: 0, maximum: 100, description: 'Depth masks: to (default 40, i.e. the background)' } }, ['paths', 'type']),
     annotations: { destructiveHint: false } },
   { name: 'rapidraw_erase', title: 'Quick Erase (headless job)',
     description: 'Removes things from one photo (a photographer\'s hand, a phone, a mic stand, a sign, a spot) and fills the place from its surroundings, like Quick Erase in the editor, without a browser tab. Look at rapidraw_preview first and give each thing as a rect [left, top, right, bottom] or polygon in fractions 0..1 of that preview image. mode "object" (default) finds the object in the rect and erases all of it, so draw the rect around the whole object, not through it; "area" erases exactly the given area. Areas are erased one after another. Check the result with rapidraw_preview; if something is left, erase the rest in a second call. remove takes earlier erasures away again: their ids, or ["all"]. Background job (about 10-60 s per area on the CPU; the first use downloads the models): returns a jobId, undo with rapidraw_job. The result is invented content: do not use it to change what a news or documentary photo shows without telling the user.',
@@ -630,7 +633,9 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
     if (!list.length) throw new Error('No photos match');
     return list.map((f) => f.path);
   }
+  const resolveEffects = createEffects({ bridge });
   function checkPatch(patch, mask = false) {
+    completeLights(patch);
     const bad = unknownKeys(patch);
     if (bad.length) throw new Error(`Unknown adjustment keys: ${bad.join(', ')}. See rapidraw_commands with reference=true.`);
     const out = rangeProblems(patch ?? {}, ranges, mask);
@@ -689,10 +694,17 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
     async rapidraw_preview({ path: p, maxEdge = 1280, adjustments }) {
       await checkPath(p);
       if (adjustments) checkPatch(adjustments);
-      const cur = (await fullAdjustments(p)).adjustments;
-      const jpeg = await limitedBridge('generate_preview_for_path', { path: p, jsAdjustments: adjustments ? deepMerge(cur, adjustments) : cur, maxEdge });
+      let cur = (await fullAdjustments(p)).adjustments;
+      const effects = await resolveEffects(p, cur);
+      if (effects?.ready) cur = (await fullAdjustments(p)).adjustments;
+      const shown = adjustments ? deepMerge(cur, adjustments) : cur;
+      const jpeg = await limitedBridge('generate_preview_for_path', { path: p, jsAdjustments: shown, maxEdge });
       if (!Buffer.isBuffer(jpeg)) throw new Error('RapidRAW returned no image');
-      return { content: [{ type: 'image', data: jpeg.toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: `${path.basename(p)}${adjustments ? ' (patch previewed, not saved)' : ''}` }] };
+      const notes = [`${path.basename(p)}${adjustments ? ' (patch previewed, not saved)' : ''}`];
+      if (effects && !effects.ready) notes.push(effects.error ? `Shown without ${effects.steps.join(', ')}: ${effects.error}` : `Shown without ${effects.steps.join(', ')}: RapidRAW is still computing it. Call rapidraw_preview again in a minute.`);
+      const unsaved = aiSteps(shown).filter((s) => !aiSteps(cur).includes(s));
+      if (unsaved.length) notes.push(`Not visible here: ${unsaved.join(', ')}. AI effects are computed for saved edits only: save the patch with rapidraw_apply_adjustments (a variant with rapidraw_snapshots), then preview without adjustments.`);
+      return { content: [{ type: 'image', data: jpeg.toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: notes.join('\n') }] };
     },
     // always headless: a plan in the tab could wait behind other work and run minutes later (handover #2)
     async rapidraw_apply_adjustments({ paths, adjustments, request, skill }) {
@@ -701,7 +713,10 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
       for (const p of paths) await proc.patchPhoto(p, adjustments);
       notifyTab(paths);
       remember({ source: 'apply', paths, patch: adjustments }, await editContext(paths, { request, skill }));
-      return text({ ok: true, updated: paths.length, feedback: 'When the user says what they think of it, pass that to rapidraw_feedback.' });
+      const adj = (await fullAdjustments(paths[0])).adjustments;
+      const steps = aiSteps(adj);
+      const hints = effectHints(paths[0], adjustments, adj);
+      return text({ ok: true, updated: paths.length, ...(steps.length ? { ai: `${steps.join(', ')}: computed at the next rapidraw_preview or export of each photo (seconds on a GPU, up to minutes without one).` } : {}), ...(hints.length ? { hints } : {}), feedback: 'When the user says what they think of it, pass that to rapidraw_feedback.' });
     },
     async rapidraw_process(args) {
       const { mode, export: exp, allowRisky } = args;
@@ -746,11 +761,11 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         runner: async (ctx) => { if (autoFix) await snapshot(ctx, spec.paths); return proc.run(ctx, spec); } });
       return accepted(job);
     },
-    async rapidraw_ai_mask({ paths, type, name, patch, parts, prompt, grow, feather }) {
+    async rapidraw_ai_mask({ paths, type, name, patch, parts, prompt, grow, feather, invert, minDepth, maxDepth }) {
       for (const p of paths) await checkPath(p);
       if (patch) checkPatch(patch, true);
-      aiMaskContainer({ type, name, patch, parts, prompt }, {}); // validates type and prompt now, not in the job
-      const spec = { paths: [...new Set(paths)], mode: 'keep', aiMasks: [{ type, name: name || `AI ${type}`, patch, parts, prompt, grow, feather }], done: [] };
+      aiMaskContainer({ type, name, patch, parts, prompt, minDepth, maxDepth }, {}); // validates type and prompt now, not in the job
+      const spec = { paths: [...new Set(paths)], mode: 'keep', aiMasks: [{ type, name: name || `AI ${type}`, patch, parts, prompt, grow, feather, invert, minDepth, maxDepth }], done: [] };
       const job = submit({ kind: 'ai-mask', title: `${type} mask on ${spec.paths.length} photo(s)`, total: spec.paths.length, spec,
         runner: async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); } });
       return accepted(job, { undo: `rapidraw_job {jobId: "${job.id}", action: "undo"}` });

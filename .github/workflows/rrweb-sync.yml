@@ -84,6 +84,7 @@ jobs:
           npm ci --no-audit --no-fund
           npx tsc --noEmit
           node rrweb/check-shims.mjs
+          node rrweb/check-commands.mjs
           node --test rrweb/relay/*.test.mjs rrweb/relay/test/*.test.mjs
           node rrweb/mcp/generate.mjs
           (cd src-tauri && cargo check --lib --tests)

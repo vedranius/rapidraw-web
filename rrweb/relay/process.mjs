@@ -106,16 +106,20 @@ const num = (v) => { const n = parseInt(String(v ?? ''), 10); return Number.isFi
 export const isoOf = (e = {}) => num(e.PhotographicSensitivity ?? e.ISOSpeedRatings ?? e.ISO ?? e.iso);
 
 // AI mask containers as the editor makes them; the background AI worker (or rrweb_resolve_ai) fills in the mask
-export function aiMaskContainer({ type = 'subject', name, patch = {}, parts, grow = 0, feather = 0, opacity = 100, prompt }, defaults) {
+export function aiMaskContainer({ type = 'subject', name, patch = {}, parts, grow = 0, feather = 0, opacity = 100, prompt, invert = false, minDepth = 0, maxDepth = 40 }, defaults) {
   const t = String(type).toLowerCase();
-  const subType = { subject: 'ai-subject', face: 'ai-face', sky: 'ai-sky', foreground: 'ai-foreground', text: 'ai-text' }[t];
-  if (!subType) throw new Error(`Unknown AI mask type ${type}: subject, face, sky, foreground or text`);
+  const subType = { subject: 'ai-subject', face: 'ai-face', sky: 'ai-sky', foreground: 'ai-foreground', text: 'ai-text', depth: 'ai-depth' }[t];
+  if (!subType) throw new Error(`Unknown AI mask type ${type}: subject, face, sky, foreground, text or depth`);
   const parameters = { maskDataBase64: null, grow, feather };
   if (t === 'subject') Object.assign(parameters, { startX: 10, startY: 10, endX: 990, endY: 990, boxSpaceWidth: 1000, boxSpaceHeight: 1000 });
   if (t === 'face') parameters.parts = parts?.length ? parts : ['faceSkin'];
   if (t === 'text') { if (!prompt) throw new Error('A text mask needs a prompt'); parameters.prompt = prompt; }
+  if (t === 'depth') {
+    if (!(minDepth >= 0 && maxDepth <= 100 && minDepth < maxDepth)) throw new Error('A depth mask needs minDepth below maxDepth, both 0..100 (0 is farthest, 100 nearest)');
+    Object.assign(parameters, { minDepth, maxDepth, minFade: 15, maxFade: 15 });
+  }
   return {
-    id: randomUUID(), name: name || `AI ${t}`, opacity, visible: true, invert: false,
+    id: randomUUID(), name: name || `AI ${t}`, opacity, visible: true, invert: !!invert,
     subMasks: [{ id: randomUUID(), name: name || t, type: subType, mode: 'additive', opacity: 100, visible: true, invert: false, parameters }],
     adjustments: merge(defaults ?? {}, patch),
   };
