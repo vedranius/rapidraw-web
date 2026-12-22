@@ -38,6 +38,7 @@ mod prompt_ai;
 mod prompt_style;
 mod render;
 mod retouch;
+mod rrweb_aesthetic;
 mod rrweb_tools;
 mod style_profile;
 mod video;

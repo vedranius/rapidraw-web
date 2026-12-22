@@ -13,6 +13,7 @@ use crate::render::adjustment_utils::default_adjustments;
 use crate::render::image_processing::{
     apply_working_display_to_srgb, downscale_f32_image_if_needed,
 };
+use crate::rrweb_aesthetic::{self, AestheticScene, AestheticScorer};
 use chrono::{DateTime, Utc};
 use image::{DynamicImage, GrayImage};
 use image_hasher::{HashAlg, Hasher, HasherConfig, ImageHash};
@@ -73,6 +74,9 @@ pub struct CullingSettings {
     /// rapidraw-web: also return the scores of every analysed photo (MCP ranking), not only the suggestions
     #[serde(default)]
     pub include_scores: bool,
+    /// rapidraw-web: also judge the picture itself with CLIP (rrweb_aesthetic.rs)
+    #[serde(default)]
+    pub aesthetic: Option<AestheticScene>,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -83,6 +87,11 @@ pub struct ImageAnalysisResult {
     pub sharpness: f64,
     pub exposure: f64,
     pub eyes_closed: bool,
+    /// rapidraw-web: CLIP taste score, and `quality_score` before it was folded in
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aesthetic: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub technical_score: Option<f64>,
     #[serde(skip)]
     focus: f64,
 }
@@ -97,6 +106,9 @@ pub struct CullingSuggestions {
     /// rapidraw-web: every analysed photo, when `include_scores` was asked for
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scores: Vec<ImageAnalysisResult>,
+    /// rapidraw-web: why `aesthetic` was asked for but not used
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aesthetic_note: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -222,6 +234,7 @@ fn analyze_image(
     hasher: &Hasher,
     settings: &AppSettings,
     models: Option<&AiModels>,
+    aesthetic: Option<&AestheticScorer>,
 ) -> Result<Analysis, String> {
     let image = analysis_image(path, settings, models.map_or(ANALYSIS_DIM, |_| FACE_DIM))?;
     let gray = downscale_f32_image_if_needed(&image, ANALYSIS_DIM, ANALYSIS_DIM)
@@ -268,6 +281,8 @@ fn analyze_image(
             sharpness: normalized_focus(focus) * 100.0,
             exposure,
             eyes_closed,
+            aesthetic: aesthetic.and_then(|scorer| scorer.score(&image)),
+            technical_score: None,
             focus,
         },
     })
@@ -312,6 +327,7 @@ fn cull(
     protected: HashSet<String>,
     settings: CullingSettings,
     models: Option<&AiModels>,
+    aesthetic: Option<&AestheticScorer>,
     token: &AiTaskToken,
     app_handle: &AppHandle,
 ) -> Result<CullingSuggestions, String> {
@@ -340,10 +356,11 @@ fn cull(
         if token.is_cancelled() {
             return;
         }
-        let outcome = analyze_image(&path, &hasher, &app_settings, models).map_err(|e| {
-            log::warn!("Failed to analyze image {}: {}", path, e);
-            path
-        });
+        let outcome =
+            analyze_image(&path, &hasher, &app_settings, models, aesthetic).map_err(|e| {
+                log::warn!("Failed to analyze image {}: {}", path, e);
+                path
+            });
         emit_progress(completed.fetch_add(1, Ordering::Relaxed) + 1, "analyzing");
         outcomes.lock().unwrap_or_else(|e| e.into_inner())[slot] = Some(outcome);
     });
@@ -360,6 +377,15 @@ fn cull(
             Err(path) => suggestions.failed_paths.push(path),
         }
     }
+
+    let blur_focus = settings.blur.blur_focus();
+    suggestions.aesthetic_note = rrweb_aesthetic::blend(
+        analyses.iter_mut().map(|a| {
+            let soft = a.result.focus < blur_focus;
+            (&mut a.result, soft)
+        }),
+        aesthetic,
+    );
 
     let is_protected = |result: &ImageAnalysisResult| protected.contains(&result.path);
     let mut duplicate = vec![false; analyses.len()];
@@ -445,6 +471,7 @@ pub async fn cull_images(
     } else {
         None
     };
+    let aesthetic = rrweb_aesthetic::prepare(settings.aesthetic, &app_handle, &state).await;
     let token = guard.token.clone();
     let handle = app_handle.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -453,6 +480,7 @@ pub async fn cull_images(
             protected_paths.into_iter().collect(),
             settings,
             models.as_deref(),
+            aesthetic.as_ref(),
             &token,
             &handle,
         )
@@ -460,3 +488,7 @@ pub async fn cull_images(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+#[path = "../rrweb_aesthetic_eval.rs"]
+mod rrweb_aesthetic_eval;
