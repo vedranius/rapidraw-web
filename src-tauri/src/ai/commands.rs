@@ -83,7 +83,7 @@ pub(crate) fn data_url_bytes(data_url: &str) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn encode_to_base64_png(image: &GrayImage) -> Result<String, String> {
-    Ok(png_data_url(&encode_png(image)?))
+    Ok(png_data_url(&crate::rrweb_tools::compact_png(image)?))
 }
 
 #[derive(Clone, Copy)]

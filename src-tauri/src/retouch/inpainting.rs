@@ -915,14 +915,11 @@ pub(crate) fn encode_generated_patch(
             95,
         ))
         .map_err(|e| e.to_string())?;
-    let mut mask_buf = Cursor::new(Vec::with_capacity(32768));
-    output_mask
-        .write_to(&mut mask_buf, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
+    let mask_png = crate::rrweb_tools::compact_png(&output_mask)?;
 
     Ok(serde_json::json!({
         "color": general_purpose::STANDARD.encode(color_buf.get_ref()),
-        "mask": general_purpose::STANDARD.encode(mask_buf.get_ref()),
+        "mask": general_purpose::STANDARD.encode(&mask_png),
         "offsetX": min_x,
         "offsetY": min_y,
         "width": crop_w,
