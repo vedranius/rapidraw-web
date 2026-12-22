@@ -3,7 +3,8 @@
 name: rapidraw-web update test
 
 # The release is published by rrweb-release.yml with GITHUB_TOKEN, which does not trigger `release` events,
-# so this runs when that workflow has finished successfully.
+# so this runs when that workflow has finished. One platform without a build (GitHub often has no free macOS runner) makes it
+# "failure" although the release is out, so what counts is that the release exists.
 on:
   workflow_run:
     workflows: ['rapidraw-web release']
@@ -24,7 +25,7 @@ env:
 
 jobs:
   plan:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled' }}
     runs-on: ubuntu-latest
     outputs:
       from: ${{ steps.p.outputs.from }}
@@ -32,8 +33,11 @@ jobs:
       web: ${{ steps.p.outputs.web }}
     steps:
       - id: p
+        env:
+          BUILT: ${{ github.event.workflow_run.head_branch }}
         run: |
           TO=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          case "$BUILT" in rapidraw-v*) [ "$BUILT" = "$TO" ] || { echo "$BUILT was not published"; exit 1; } ;; esac
           FROM="${{ github.event.inputs.from }}"
           [ -n "$FROM" ] || FROM=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '[.[]|select(.draft|not)|.tag_name]|map(select(test("^rapidraw-v.*-web-v")))|.[1]')
           echo "from=$FROM" >> "$GITHUB_OUTPUT"; echo "to=$TO" >> "$GITHUB_OUTPUT"; echo "web=${TO##*-web-v}" >> "$GITHUB_OUTPUT"
