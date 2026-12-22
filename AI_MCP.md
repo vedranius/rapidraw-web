@@ -251,6 +251,8 @@ Izgledi: `stadium-beams`, `inferno`, `prism`, `ghost-echo`, `headliner` (treba i
   Druga putanja: `RR_PHOTOCRAFT_BIN`, `RR_GIMP_BIN`, `RR_BLENDER_BIN`. `RR_BLENDER_DEVICE=cpu` isključuje GPU.
 - **Original i uređivanje ostaju isti.** Slike idu u mapu `Studio` pokraj fotke i ništa se ne prepisuje. Već uređena
   fotka zadržava svoje uređivanje, neuređena dobije ton izgleda.
+- **Veličina:** PSD sa slojevima ima 100 do 200 MB po slici. Isključi ga u panelu ili s `master: "none"` kad radiš cijelu
+  seriju.
 - **Vlastiti izgled:** AI klijent ga može složiti sam (`rapidraw_apps {action: "recipe"}` opisuje format). Recept su
   samo podaci: ne može pokrenuti kod ni pisati izvan radne mape.
 - **Drugi MCP serveri** (ComfyUI, Krita i ostali) dodaju se na serveru u `<konfiguracija relaya>/mcp-apps.json`, u

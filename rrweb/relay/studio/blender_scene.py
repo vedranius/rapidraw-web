@@ -211,7 +211,9 @@ def embers():
         scene.collection.objects.link(ob)
         ob.location = p
         streak = rng.choice([1, 2, 4, 7, 11]) * P.get("streak", 1.0)
-        ob.scale = (r, r, r * max(1.0, streak))
+        # a fast spark is a long, thin trail, not a thick stick
+        thin = r / max(1.0, streak) ** 0.5
+        ob.scale = (thin, thin, r * max(1.0, streak))
         ob.rotation_euler = (0, rng.gauss(P.get("wind", 0.35), 0.35), 0)
     scene.cycles.samples = P.get("samples", 64)
     scene.cycles.max_bounces = 0
@@ -248,7 +250,7 @@ def title():
         curve.body = text
         curve.align_x = "CENTER"
         curve.align_y = "CENTER"
-        curve.space_character = P.get("tracking", 1.0)
+        curve.space_character = P.get("tracking", 1.08)
         if font:
             curve.font = font
         if neon:
@@ -283,7 +285,7 @@ def title():
         ob.rotation_euler = (math.pi / 2 - math.radians(P.get("lean", 4)), tilt, 0)
     world((0.05, 0.055, 0.075), 1)
     # two coloured strips and a soft top light: what chrome needs to look like chrome
-    for loc, color, energy, size in (((-9, -9, 2), ca, 1400, 5), ((9, -9, 1), cb, 1400, 5), ((0, -12, 6), (1, 1, 1), 420, 6), ((0, -6, -8), ca, 350, 8)):
+    for loc, color, energy, size in (((-9, -9, 2), ca, 1400, 5), ((9, -9, 1), cb, 1400, 5), ((0, -12, 6), (1, 1, 1), 230, 6), ((0, -6, -8), ca, 350, 8)):
         l = bpy.data.lights.new("Strip", "AREA")
         l.color, l.energy, l.size = color, energy, size
         ob = bpy.data.objects.new("Strip", l)

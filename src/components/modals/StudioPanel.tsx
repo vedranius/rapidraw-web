@@ -78,6 +78,7 @@ export default function StudioPanel({ paths, onOpen }: { paths: string[]; onOpen
   const [strength, setStrength] = useState(1);
   const [ownColors, setOwnColors] = useState(false);
   const [colors, setColors] = useState(['#ff7a2a', '#27c7ff']);
+  const [layers, setLayers] = useState(true);
   const [starting, setStarting] = useState(false);
   const [job, setJob] = useState<StudioJob | null>(null);
   const mounted = useRef(true);
@@ -115,6 +116,7 @@ export default function StudioPanel({ paths, onOpen }: { paths: string[]; onOpen
           paths,
           looks: chosen,
           strength,
+          master: layers ? 'psd' : 'none',
           ...(title.trim() ? { title: title.trim(), titleStyle } : {}),
           ...(ownColors ? { colors } : {}),
         }),
@@ -124,7 +126,7 @@ export default function StudioPanel({ paths, onOpen }: { paths: string[]; onOpen
     } finally {
       setStarting(false);
     }
-  }, [paths, chosen, strength, title, titleStyle, ownColors, colors]);
+  }, [paths, chosen, strength, layers, title, titleStyle, ownColors, colors]);
 
   const cancel = () => {
     if (jobId) invoke('__rr_studio_cancel', { jobId }).catch((e) => toast.error(message(e)));
@@ -156,7 +158,7 @@ export default function StudioPanel({ paths, onOpen }: { paths: string[]; onOpen
           <p className="mt-1 text-[11px] leading-relaxed text-text-secondary">
             Pick one or more looks. RapidRAW develops the photo and finds the performer, Blender adds light and 3D
             letters, GIMP the effects, and PhotoCraft builds the layers. Your photo and its edit stay as they are: every
-            look becomes a new JPEG and a layered PSD in a Studio folder next to the photo.
+            look becomes a new picture in a Studio folder next to the photo.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {info.programs.map((p) => (
@@ -261,6 +263,18 @@ export default function StudioPanel({ paths, onOpen }: { paths: string[]; onOpen
                   />
                 ))}
             </div>
+          </div>
+          <div>
+            <p className="mb-1 text-[10px] text-text-secondary">Save</p>
+            <button
+              type="button"
+              aria-pressed={layers}
+              data-tooltip="100 to 200 MB per picture. Opens in PhotoCraft, GIMP, Krita and Photoshop."
+              className={chip(layers)}
+              onClick={() => setLayers((on) => !on)}
+            >
+              Layers too (PSD)
+            </button>
           </div>
           {wantsTitle && (
             <div className="min-w-56 flex-1">

@@ -25,7 +25,7 @@ const PROGRAMS = {
       '/Applications/PhotoCraft.app/Contents/MacOS/photocraft-cli'], needs: [0, 23],
   },
   gimp: {
-    title: 'GIMP', does: 'about 190 filters: prisms, glitch, halftone, distortions, light effects', get: 'https://www.gimp.org/downloads/', env: 'RR_GIMP_BIN',
+    title: 'GIMP', does: 'about 200 filters: prisms, glitch, halftone, distortions, light effects', get: 'https://www.gimp.org/downloads/', env: 'RR_GIMP_BIN',
     names: ['gimp-console', 'gimp-console-3', 'gimp-console-3.0', 'gimp-console-3.2'],
     places: ['/usr/bin/gimp-console', '/Applications/GIMP.app/Contents/MacOS/gimp-console', 'C:\\Program Files\\GIMP 3\\bin\\gimp-console-3.0.exe', 'C:\\Program Files\\GIMP 3\\bin\\gimp-console.exe'],
     flatpak: { id: 'org.gimp.GIMP', command: 'gimp-console' }, needs: [3, 0],

@@ -87,7 +87,14 @@ def run(job):
         for k, v in (f.get("params") or {}).items():
             if k not in specs:
                 raise ValueError(f"{op} has no parameter {k}; it has {', '.join(specs)}")
-            cfg.set_property(k, value_for(specs[k], v))
+            value = value_for(specs[k], v)
+            # GIMP's filter settings hold a choice as its name, and quietly keep the default when they get the enum itself
+            if specs[k].value_type.is_a(GObject.TYPE_ENUM) and cfg.find_property(k).value_type == GObject.TYPE_STRING:
+                value = v
+            cfg.set_property(k, value)
+            now = cfg.get_property(k)
+            if isinstance(value, (int, float, str)) and (abs(now - value) > 1e-3 * max(1, abs(value)) if isinstance(value, (int, float)) else now != value):
+                raise ValueError(f"{op}: GIMP did not take {k} = {v} (it stays {now})")
         flt.update()
         drawable.merge_filter(flt)
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(job["output"]), None)

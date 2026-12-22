@@ -114,6 +114,8 @@ export const LOOKS = [
         { place: 'title', name: 'Title glow', blend: 'screen', opacity: 0.3, mask: 'behind', feather: '0.3%' },
         cmd('filter.blur.gaussianBlur', { radius: '2.2%' }),
         { place: 'title', name: 'Title', blend: 'normal', opacity: 1, mask: 'behind', feather: '0.12%', fixed: true },
+        // the performer hides a letter or two of the big name: small, it can always be read
+        { text: '$title', name: 'Name', y: 0.95, size: '3.2%', color: '#ffffff' },
       ] },
     ],
   },
@@ -152,7 +154,7 @@ export const LOOKS = [
     steps: [
       { app: 'gimp', input: 'photo', as: 'dots', filters: [
         { op: 'gegl:levels', params: { 'in-high': '$hiPart' } },
-        { op: 'gegl:newsprint', params: { 'color-model': 'black-on-white', pattern2: 'circle', period2: '0.55%', angle2: 30 } },
+        { op: 'gegl:newsprint', params: { 'color-model': 'black-on-white', pattern: 'circle', period: '0.55%', angle: 30 } },
       ] },
       { app: 'photocraft', layers: [
         cmd('layer.newAdjustmentLayer.levels', { inBlack: '$lo', inWhite: '$hi', gamma: '$gamma' }),
