@@ -10,6 +10,7 @@ Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names
 - **Four new skills:** *Wedding Day*, *Sport Action*, *Natural Landscape* and *Night Sky*, in the AI Editor and for AI clients.
 - **Beta versions for those who want them early:** *Files → Updates… → Also offer beta versions* (or `RR_UPDATE_CHANNEL=beta`). Off by default, and a newer stable version always wins. The dialog now also says when GitHub can't be reached.
 - **Fixed: after a server restart every preview of the open photo failed** until it was opened again. The tab now notices the restart and opens the photo by itself.
+- **Fixed: deleting in *Files*** works with the new RapidRAW, and it now says so when a file could not be moved to the trash. The AI Editor's lens blur, relight and fog make their depth map again, and converting negatives uses RapidRAW's new non-destructive setting.
 - **AI masks and erasures take about a quarter of the space** in the `.rrdata` files, without any loss. Files stay readable by desktop RapidRAW.
 
 ## 1.20.1

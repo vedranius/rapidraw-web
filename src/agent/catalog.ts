@@ -292,7 +292,7 @@ export const AGENT_TOOL_CATALOG: AgentToolDefinition[] = [
     label: 'Convert negative',
     category: 'operations',
     description:
-      'Convert film negatives to positive with default film parameters and save a new TIFF. Only on scanned negatives.',
+      'Turn scanned film negatives into positives. Non-destructive: it sets negativeConversionEnabled, no new file is created. Only on scanned negatives.',
     params: '{ paths?: string[] }',
     requiresImage: true,
   },
