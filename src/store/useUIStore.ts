@@ -71,6 +71,7 @@ interface AIStyleModalState {
 interface EditAgentModalState {
   isOpen: boolean;
   targetPaths: Array<string>;
+  tab?: 'studio';
 }
 
 export type WorkspaceMode = 'photo' | 'video';

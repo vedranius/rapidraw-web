@@ -82,6 +82,8 @@ i učitaj u *Settings → Capabilities → Skills*.
 | `rapidraw_commands` | katalog naredbi AI Editora i (s `reference: true`) svi ključevi i rasponi | ne |
 | `rapidraw_run` | plan naredbi AI Editora, korak po korak, sa snapshotom za undo (`async`: vraća jobId) | **da** |
 | `rapidraw_undo` | vraća sidecare na stanje prije `rapidraw_run` | **da** |
+| `rapidraw_studio` | **posao**: gotova koncertna slika u jednom pozivu (RapidRAW, PhotoCraft, GIMP i Blender), JPEG i slojeviti PSD | ne |
+| `rapidraw_apps` | koji su programi i MCP serveri dostupni, razgovor s njima, GIMP filteri, format vlastitog recepta | ne |
 | `rapidraw_skills` | popis skillova ili cijeli recept jednog skilla | ne |
 | `rapidraw_install_skills` | instalira skillove s gita ili URL-a na server | ne |
 
@@ -228,7 +230,42 @@ koji posao i kako se predaje datoteka; `stage-looks` ima izglede i recepte.
 
 ---
 
-## 6. Kako radi
+## 6. Studio: gotova koncertna slika u jednom koraku
+
+Desni klik na fotku → *Productivity → Studio*, odabereš jedan ili više izgleda i klikneš *Create picture*. AI klijentu
+je dovoljno reći npr. *"Napravi od ove fotke nešto ludo za objavu, stil Inferno i Prism"*.
+
+| Program | Što radi u Studiju |
+|---|---|
+| RapidRAW | razvija RAW (16 bita), AI maskom nalazi izvođača, mjeri boje svjetla na pozornici |
+| [Blender](https://www.blender.org) 4.2+ | snopovi svjetla u dimu, iskre, 3D slova s imenom benda |
+| [GIMP](https://www.gimp.org) 3 | prizma, glitch, raster za plakat, zoom i drugi filteri |
+| [PhotoCraft](https://github.com/storytold/photocraft) 0.23+ | slaže slojeve s maskama i sprema JPEG i PSD |
+
+Izgledi: `stadium-beams`, `inferno`, `prism`, `ghost-echo`, `headliner` (treba ime benda), `glitch`, `neon-outline`,
+`gig-poster`, `zoom-burst`.
+
+- **Instalacija programa (Linux):** `rrweb/studio/setup.sh` na računalu na kojem radi RapidRAW Web (PhotoCraft u tvoju
+  mapu, GIMP i Blender preko Flatpaka ili s `--system` preko paketa sustava). `--check` samo pokazuje stanje. Programi
+  se nađu sami, bez ponovnog pokretanja. Bez Blendera ili GIMP-a rade izgledi kojima taj program ne treba.
+  Druga putanja: `RR_PHOTOCRAFT_BIN`, `RR_GIMP_BIN`, `RR_BLENDER_BIN`. `RR_BLENDER_DEVICE=cpu` isključuje GPU.
+- **Original i uređivanje ostaju isti.** Slike idu u mapu `Studio` pokraj fotke i ništa se ne prepisuje. Već uređena
+  fotka zadržava svoje uređivanje, neuređena dobije ton izgleda.
+- **Vlastiti izgled:** AI klijent ga može složiti sam (`rapidraw_apps {action: "recipe"}` opisuje format). Recept su
+  samo podaci: ne može pokrenuti kod ni pisati izvan radne mape.
+- **Drugi MCP serveri** (ComfyUI, Krita i ostali) dodaju se na serveru u `<konfiguracija relaya>/mcp-apps.json`, u
+  istom obliku kao kod AI klijenata. AI ih tada zove kroz `rapidraw_apps`. Preko mreže ili preglednika se ne mogu
+  dodati, jer takav unos pokreće program na serveru. Dodaj samo servere kojima vjeruješ: AI klijent može zvati sve
+  njihove alate.
+
+  ```json
+  { "mcpServers": { "comfy": { "command": "comfy-mcp" }, "krita": { "url": "http://127.0.0.1:9000/mcp" } } }
+  ```
+- Ovo su kompoziti: svjetlo, iskre i slova nisu bili na pozornici. Napiši to kad ih objaviš uz reportažu.
+
+---
+
+## 7. Kako radi
 
 ```
 AI klijent ──MCP (HTTP POST /mcp, JSON-RPC)──▶ relay (rrweb/relay/mcp.mjs)

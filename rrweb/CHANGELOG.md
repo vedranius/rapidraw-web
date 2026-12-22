@@ -2,6 +2,13 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.20.0
+
+- **New: Studio. From a RAW to a finished, spectacular concert picture in one step.** Right-click a photo → *Productivity → Studio*, pick a look, done. RapidRAW develops the photo and finds the performer, [Blender](https://www.blender.org) renders beams in haze, sparks and 3D letters, [GIMP](https://www.gimp.org) adds prism, glitch and halftone effects, and [PhotoCraft](https://github.com/storytold/photocraft) builds the layers. All are free and work without a window. Nine looks: Stadium Beams, Inferno, Prism, Ghost Echo, Headliner (the band name in 3D behind the performer), Glitch, Neon Outline, Gig Poster and Zoom Burst. Added light takes its colours from the stage lights in the photo.
+- Every picture is a new JPEG (with the camera data of the photo) and a layered PSD in a `Studio` folder next to the photo. The original and its edit stay as they are.
+- **AI clients get the same through the MCP server:** `rapidraw_studio` makes the pictures, also with recipes of their own; `rapidraw_apps` shows which programs are installed and talks to them. Any other MCP server (ComfyUI, Krita…) can be connected in `mcp-apps.json` on the server and used through RapidRAW's. New skill *concert-studio*.
+- `rrweb/studio/setup.sh` installs PhotoCraft, GIMP and Blender on Linux. Programs that are missing are named in the Studio, and looks that don't need them still work. Details: [`AI_MCP.md`](../AI_MCP.md), section 6.
+
 ## 1.19.1
 
 - **Fixed: the web UI of 1.19.0 stayed blank in the browser** (#71, thanks to `stefan-buildSCI` for the report and the cause). A Tauri module that upstream started to use was not replaced by its web version. The build check now fails when such a replacement is missing, and CI opens the page in a real browser before a release.

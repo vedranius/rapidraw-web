@@ -560,6 +560,17 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             },
             {
               photoOnly: true,
+              label: t('contextMenus.editor.studio', { defaultValue: 'Studio (concert looks)' }),
+              icon: Layers,
+              onClick: () => {
+                if (selectedImage) {
+                  setUI({ editAgentModalState: { isOpen: true, targetPaths: [selectedImage.path], tab: 'studio' } });
+                }
+              },
+              disabled: !selectedImage?.isReady,
+            },
+            {
+              photoOnly: true,
               label: t('contextMenus.editor.aiStyle'),
               icon: Palette,
               onClick: () => {
@@ -1148,6 +1159,15 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               onClick: () =>
                 setUI({
                   editAgentModalState: { isOpen: true, targetPaths: finalSelection },
+                }),
+              disabled: selectionCount === 0,
+            },
+            {
+              label: t('contextMenus.thumbnail.studio', { defaultValue: 'Studio (concert looks)' }),
+              icon: Layers,
+              onClick: () =>
+                setUI({
+                  editAgentModalState: { isOpen: true, targetPaths: finalSelection, tab: 'studio' },
                 }),
               disabled: selectionCount === 0,
             },

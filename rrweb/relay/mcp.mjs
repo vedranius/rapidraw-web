@@ -28,6 +28,8 @@ import { createJobs, Busy } from './jobs.mjs';
 import { createProcessor, MODES, aiMaskContainer, isoOf as isoOfExif } from './process.mjs';
 import { aiConfig, ask, reviewImages } from './vision.mjs';
 import { createLearning, sceneOf } from './learning.mjs';
+import { createApps } from './apps.mjs';
+import { createStudio, LOOKS } from './studio.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -351,6 +353,31 @@ export const TOOLS = [
   { name: 'rapidraw_undo', title: 'Undo a run',
     description: 'Restores the edits of the photos touched by a rapidraw_run (files it created, like HDR or exports, stay on disk).',
     inputSchema: obj({ runId: str('runId from rapidraw_run') }, ['runId']) },
+  { name: 'rapidraw_studio', title: 'Studio: finished concert picture in one step (headless job)',
+    description: 'From RAW to a finished, striking concert picture in ONE call, using several programs: RapidRAW develops the photo and finds the performer, Blender renders stage beams, sparks or 3D lettering, GIMP adds prism, glitch and halftone effects, PhotoCraft builds the layers. Writes a new JPEG and a layered PSD per photo and look into a Studio folder next to the photo; the original and its edit stay as they are, nothing is overwritten. '
+      + `Looks: ${LOOKS.map((l) => `"${l.id}" ${l.description}`).join(' ')} Pass several looks to give the user versions to choose from. For something of your own pass recipe instead of looks (rapidraw_apps {action: "recipe"} explains the format). Background job: returns a jobId; then look at each output with rapidraw_preview before showing it.`,
+    inputSchema: obj({
+      paths: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 50 },
+      looks: { type: 'array', items: { enum: LOOKS.map((l) => l.id) }, minItems: 1, maxItems: 9 },
+      recipe: { type: 'object', description: 'Own recipe: {title, grade, steps: [...]}' },
+      title: { type: 'string', maxLength: 60, description: 'Band or artist name for headliner and gig-poster (a line break makes two lines). Ask the user, never guess it' },
+      titleStyle: { enum: ['chrome', 'gold', 'neon', 'fire'] },
+      colors: { type: 'array', items: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, minItems: 1, maxItems: 2, description: 'Colours of the added light, e.g. ["#ff3b6b", "#2ec8ff"]; default: the stage light of the photo' },
+      strength: { type: 'number', minimum: 0.2, maximum: 1.5, default: 1, description: 'Below 1 subtler, above 1 wilder' },
+      grade: { enum: ['auto', 'always', 'never'], default: 'auto', description: 'Develop with the grade of the look: auto only when the photo has no edit yet, always also over an edit, never' },
+      denoise: { enum: ['keep', 'none', 'bm3d', 'mixed', 'ai'], default: 'keep', description: 'As in rapidraw_process; saved in the edit of the photo' },
+      subject: { enum: ['foreground', 'subject', 'text'], default: 'foreground', description: 'AI mask that finds the performer; use text with subjectPrompt when foreground takes the wrong person' },
+      subjectPrompt: str('With subject "text": who, e.g. "guitarist on the left"'),
+      longEdge: { type: 'integer', minimum: 800, maximum: 8000, default: 3000 }, quality: { type: 'integer', minimum: 60, maximum: 100, default: 93 },
+      master: { enum: ['psd', 'pcraft', 'none'], default: 'psd', description: 'Layered file next to the JPEG (psd opens in PhotoCraft, GIMP, Krita and Photoshop)' },
+      folder: str('Absolute output folder; default "Studio" next to each photo. Another folder needs allowRisky'),
+      seed: { type: 'integer', minimum: 0, maximum: 100000, description: 'Another number: other beams and sparks' },
+      allowRisky: { type: 'boolean', description: 'Needed with folder (the user confirmed it)' },
+    }, ['paths']), annotations: { destructiveHint: false } },
+  { name: 'rapidraw_apps', title: 'Other photo programs',
+    description: 'The other programs on the RapidRAW server, and a way to talk to them through this one MCP server. status: which of PhotoCraft, GIMP and Blender are installed and which studio looks work, plus every MCP server connected to RapidRAW (added on the server in mcp-apps.json). tools: the tools of a connected server (app). call: runs one of its tools (app, tool, arguments), e.g. app "photocraft" for free layer work. filters: every GIMP filter with parameters and ranges (query narrows it down). recipe: how to write an own studio recipe, with the built-in looks as examples.',
+    inputSchema: obj({ action: { enum: ['status', 'tools', 'call', 'filters', 'recipe'], default: 'status' }, app: str('Server name from status, e.g. photocraft'), tool: { type: 'string' },
+      arguments: { type: 'object' }, query: str('filters, tools: only names containing this'), look: str('recipe: only this look as the example') }), annotations: { destructiveHint: true, openWorldHint: true } },
   { name: 'rapidraw_learned', title: 'What was learned about editing',
     description: 'Lessons from earlier edits made through this server, for the scene and ISO of these photos: the photographer\'s standing preferences, the corrections they usually make by hand after an AI edit, the values they keep, recipes they rated well or badly, and what the automatic check often finds. Call it BEFORE planning a look and start from it. rapidraw_ai_plan already uses it.',
     inputSchema: obj({ paths: { type: 'array', items: { type: 'string' }, description: 'Photos about to be edited (scene and ISO are read from them)' },
@@ -424,6 +451,11 @@ export function createMcp({ bridge, within, library, version, configFile, config
       return null;
     },
     __rr_mcp_info: () => ({ enabled, token, path: '/mcp', defaultSource: DEFAULT_SKILLS_SOURCE, skillsDir: store.dir, tools: TOOLS.map((t) => t.name) }),
+    // the Studio tab of the AI Editor (src/components/modals/StudioPanel.tsx)
+    __rr_studio_info: async () => ({ ...(await apps.status()), looks: await studio.catalog() }),
+    __rr_studio_start: async (args) => jobs.view(await startStudio(args ?? {})),
+    __rr_studio_job: ({ jobId }) => jobs.view(jobs.get(jobId), { full: true }),
+    __rr_studio_cancel: ({ jobId }) => { jobs.cancel(jobId); return null; },
     __rr_skills_list: () => allSkills().filter((s) => !s.builtIn).map((s) => ({ id: s.id, raw: s.raw, source: store.sources()[s.id] ?? null })),
     __rr_skills_install: async ({ source }) => install(source),
     __rr_skills_remove: async ({ id }) => { await store.remove(id); return null; },
@@ -496,6 +528,33 @@ export function createMcp({ bridge, within, library, version, configFile, config
     rescuer: (args) => rescuePhoto(args),
     saveStats: () => { if (!statsTimer) statsTimer = setTimeout(() => { statsTimer = null; try { saveConfig(); } catch { /* read-only */ } }, 5000); },
   });
+  const apps = createApps({ dataDir: baseDir, config, roots: () => [library()].filter(Boolean), log });
+  const studio = createStudio({ apps, proc, bridge: limitedBridge, maskDefaults: maskDefaults(data.defaults ?? {}), dataDir: baseDir, log });
+  const isEdited = (adj) => Object.keys(diffFromDefaults(adj, data.defaults ?? {})).some((k) => !['masks', 'aiDenoiseEnabled', 'aiDenoiseMethod', 'aiDenoiseAmount'].includes(k) || (k === 'masks' && adj.masks?.length));
+  async function startStudio(args) {
+    const { paths, looks, recipe, allowRisky, folder } = args;
+    if (!looks?.length === !recipe) throw new Error(`Pass looks (${LOOKS.map((l) => l.id).join(', ')}) or recipe`);
+    if (folder && !allowRisky) throw new Error(`This writes files into ${folder}: confirm the folder with the user, then pass allowRisky=true. Without folder the pictures go to "Studio" next to each photo.`);
+    for (const p of paths) await checkPath(p);
+    if (folder) await checkPath(folder);
+    if (recipe?.grade) checkPatch(recipe.grade);
+    const needs = new Set(recipe ? studio.checkRecipe(recipe) : looks.flatMap((id) => studio.look(id).needs));
+    if (looks?.some((id) => studio.look(id).wantsTitle) && !String(args.title ?? '').trim()) throw new Error('headliner needs title: ask the user for the name of the band or artist');
+    for (const c of args.colors ?? []) if (!/^#[0-9a-f]{6}$/i.test(c)) throw new Error(`Colour ${c} must look like #ff3b6b`);
+    for (const n of needs) { const a = await apps.app(n); if (!a.installed) throw new Error(`${a.title} is needed and is not on the RapidRAW server${a.problem ? ` (${a.problem})` : ''}. Install it from ${a.get} (Linux: rrweb/studio/setup.sh), then try again; no restart is needed. rapidraw_apps shows the looks that work now.`); }
+    const list = [...new Set(paths)];
+    const names = recipe ? [recipe.title || 'custom'] : looks.map((id) => studio.look(id).title);
+    // photos of one call can come from several folders: each gets its own Studio folder
+    const { allowRisky: _ok, ...rest } = args;
+    const spec = { ...rest, paths: list, looks: looks ? [...new Set(looks)] : undefined, longEdge: args.longEdge ?? 3000, folder, done: [] };
+    return submit({ kind: 'studio', title: `${names.join(', ')} · ${list.length} photo(s)`, total: list.length * names.length, spec, runner: (ctx) => runStudio(ctx, spec) });
+  }
+  async function runStudio(ctx, spec) {
+    if (spec.denoise && spec.denoise !== 'keep') await snapshot(ctx, spec.paths);
+    const out = await studio.run(ctx, { ...spec, isEdited });
+    notifyTab(spec.paths);
+    return out;
+  }
   const snapDir = path.join(baseDir, 'mcp-snapshots');
   // the edits a job is about to change, for rapidraw_job undo (a resumed job keeps the snapshot of its first run)
   async function snapshot(ctx, paths) {
@@ -584,6 +643,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         modelRouting: 'Delegate by kind of work, cheapest first: culling with rapidraw_rank (local, free), then rapidraw_ai_review (models.cull on the server) for borderline frames; the edit plan with rapidraw_ai_plan (models.plan); rapidraw_process {rescue: true} sends only photos that still fail the check to models.rescue. Without a server AI provider, use subagents on those models (photo-culler, edit-planner, photo-rescuer).',
         processingModes: MODES,
         skills: allSkills().length,
+        studio: 'rapidraw_studio makes finished creative concert pictures (beams, sparks, prism, 3D title...) with PhotoCraft, GIMP and Blender; rapidraw_apps shows what is installed.',
         learning: learning.stats(),
         hint: 'Every tool works without a browser tab except rapidraw_run/rapidraw_undo. Long work (rapidraw_process, rapidraw_export, rapidraw_ai_mask, rapidraw_analyze, rapidraw_ai_review) returns a jobId.' });
     },
@@ -682,12 +742,12 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
       if (action === 'resume') {
         if (!['interrupted', 'failed', 'cancelled'].includes(job.state) || !job.spec) throw new Error(`Job ${jobId} is ${job.state}; only an interrupted, failed or cancelled job can be resumed`);
         const spec = job.spec;
-        const left = spec.paths.length - (spec.done?.length ?? 0);
-        const runner = job.kind === 'analyze' ? (ctx) => proc.analyze(ctx, { ...spec, paths: spec.paths.filter((p) => !(spec.done ?? []).includes(p)) })
+        const left = (job.kind === 'studio' ? job.total : spec.paths.length) - (spec.done?.length ?? 0);
+        const runner = job.kind === 'studio' ? (ctx) => runStudio(ctx, spec) : job.kind === 'analyze' ? (ctx) => proc.analyze(ctx, { ...spec, paths: spec.paths.filter((p) => !(spec.done ?? []).includes(p)) })
           : job.kind === 'review' ? null
             : async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); };
         if (!runner) throw new Error('A review cannot be resumed; start it again with the photos it had not reviewed');
-        const next = submit({ kind: job.kind, title: `${job.title} (resumed)`, total: spec.paths.length, spec, runner });
+        const next = submit({ kind: job.kind, title: `${job.title} (resumed)`, total: job.kind === 'studio' ? job.total : spec.paths.length, spec, runner });
         return accepted(next, { resumedFrom: jobId, left });
       }
       if (action === 'undo') {
@@ -822,6 +882,29 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
           exposure: r2(x.exposure ?? x.exposureMetric), eyesClosed: x.eyesClosed || undefined })),
       });
     },
+    async rapidraw_studio(args) {
+      const job = await startStudio(args);
+      return accepted(job, { note: 'Tell the user it takes about a minute or two per picture. When done, check every output with rapidraw_preview, show it, and offer other looks, colours or strength.' });
+    },
+    async rapidraw_apps({ action = 'status', app, tool, arguments: a = {}, query, look }) {
+      if (action === 'filters') {
+        const all = await apps.gimpFilters();
+        const names = Object.keys(all).filter((n) => !query || n.includes(query));
+        return text(query && names.length <= 25 ? Object.fromEntries(names.map((n) => [n, all[n]])) : { filters: names, next: 'Pass query for the parameters, e.g. {action: "filters", query: "mirrors"}' });
+      }
+      if (action === 'recipe') {
+        const guide = (await fsp.readFile(path.join(here, 'studio', 'looks.mjs'), 'utf8')).split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n');
+        const show = look ? [studio.look(look)] : LOOKS.filter((l) => ['stadium-beams', 'glitch'].includes(l.id));
+        return text(`${guide}\n\nBlender params: beams {colors, count, focus: [x, y], spread, fan, angle, haze, power, seed}; embers {colors, count, size, streak, wind, power, focus, seed}; title {text, style: chrome|gold|neon|fire, colors, center: [x, y], fit, maxHeight, tilt, lean, tracking}. ` +
+          `GIMP filters: {action: "filters"}. PhotoCraft commands: {action: "call", app: "photocraft", tool: "command_list", arguments: {filter: "blur"}}.\n\nExamples:\n${JSON.stringify(show, null, 1)}`);
+      }
+      if (action === 'status') return text({ ...(await apps.status()), looks: await studio.catalog(), files: `Files for programs you call yourself: PhotoCraft reads the photo library and ${apps.shareDir}, and writes only to ${apps.shareDir}` });
+      if (!app) throw new Error('Pass app (rapidraw_apps {action: "status"} lists the connected servers)');
+      const server = await apps.talk(app);
+      if (action === 'tools') return text((await server.tools()).filter((t) => !query || t.name.includes(query)).map((t) => ({ name: t.name, description: t.description?.slice(0, 600), inputSchema: t.inputSchema })));
+      if (!tool) throw new Error('Pass tool (rapidraw_apps {action: "tools", app} lists them)');
+      return server.call(tool, a);
+    },
     async rapidraw_learned({ paths = [], request, scene, iso }) {
       for (const p of paths) await checkPath(p);
       await learning.review({ force: true }).catch(() => 0);
@@ -925,6 +1008,7 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
     'Many photos: ask the user for a speed (rapidraw_analyze gives the real times), then rapidraw_process: masks, denoise chosen by measured noise, export, automatic check and one fix per photo. ' +
     'Long tools return a jobId: follow with rapidraw_job {action: "wait"} (up to 50 s per call), never start the same work twice; "busy" means wait and retry. rapidraw_job undo restores the edits of a job. ' +
     'Learning: before planning a look call rapidraw_learned for the photos and start from its lessons; pass request (the user\'s words) to rapidraw_apply_adjustments and rapidraw_process; when the user reacts to a result, store it with rapidraw_feedback (scope "always" for lasting preferences). ' +
+    'Creative, spectacular or poster-like results: rapidraw_studio does the whole way from RAW to the finished layered picture in one call, with PhotoCraft, GIMP and Blender; rapidraw_apps shows what is installed, lets you write own recipes and talk to other MCP servers. ' +
     'Ask the user before exports or resets (allowRisky). Prompts are editing recipes.';
 
   async function dispatch(msg) {

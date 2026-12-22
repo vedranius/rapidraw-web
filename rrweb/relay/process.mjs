@@ -178,7 +178,8 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
 
   // ---- export, one call of RapidRAW's batch export, waiting for its events ------------------------------------
   async function exportPhotos(ctx, paths, opts) {
-    const { folder, format = 'jpeg', quality = 90, longEdge, fastDenoise = true, preserveTimestamps = false, filenameTemplate = null, stripGps = false } = opts;
+    const { folder, format = 'jpeg', quality = 90, longEdge, fastDenoise = true, preserveTimestamps = false, filenameTemplate = null, stripGps = false,
+      exportMasks = false, adjustments = null } = opts; // adjustments: develop the (single) photo with these instead of its saved edit
     if (!folder || !path.isAbsolute(folder)) throw new Error('export.folder must be an absolute folder on the server');
     try { await bridge('create_folder', { path: folder }); } catch (e) { if (!/exist/i.test(String(e.message))) throw e; }
     const results = new Map(paths.map((p) => [p, { path: p }]));
@@ -200,10 +201,10 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
         exportSettings: {
           filenameTemplate, jpegQuality: quality, tiffBitDepth: 16, keepMetadata: true, preserveTimestamps, stripGps,
           resize: longEdge ? { mode: 'longEdge', value: longEdge, dontEnlarge: true } : null, border: null, pad: null,
-          watermark: null, exportMasks: false, preserveFolders: false, destinationType: 'customFolder', subfolder: '',
+          watermark: null, exportMasks, preserveFolders: false, destinationType: 'customFolder', subfolder: '',
           fastDenoise: !!(fastDenoise && longEdge),
         },
-        outputFormat: format === 'jpeg' ? 'jpg' : format, currentEditPath: null, currentEditAdjustments: null,
+        outputFormat: format === 'jpeg' ? 'jpg' : format, currentEditPath: adjustments ? paths[0] : null, currentEditAdjustments: adjustments,
       });
       // a photo that needs AI denoise at full size can take minutes; nothing else bounds this but cancel
       const hardLimit = setTimeout(() => rejectDone(new Error('export did not finish within 30 min per photo')), paths.length * 30 * 60 * 1000);
