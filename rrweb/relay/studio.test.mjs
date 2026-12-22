@@ -97,17 +97,19 @@ function studioWith({ noise = 1, iso = 200, face = true, failGimp, coverage = tr
   const dir = fs.mkdtempSync(path.join(tmp, 'job-'));
   const photo = path.join(dir, 'a.raf');
   fs.writeFileSync(photo, 'raw');
-  const seen = { exports: [], commands: [], saved: null, whites: white };
-  let sidecar = structuredClone(edit);
+  const seen = { exports: [], commands: [], saved: [], freed: 0, whites: white };
+  const sidecars = new Map([[photo, structuredClone(edit)]]);
+  const sidecarOf = (p) => sidecars.get(p) ?? {};
   const bridge = async (cmd, args) => {
-    if (cmd === 'load_metadata') return { adjustments: structuredClone(sidecar) };
-    if (cmd === 'rrweb_resolve_ai') return [face || !sidecar.masks.some((m) => m.name === 'Studio face') ? { ok: true } : { ok: false, error: 'No faces found' }];
-    if (cmd === 'save_metadata_and_update_thumbnail') { sidecar = args.adjustments; seen.saved = args.adjustments; }
+    if (cmd === 'load_metadata') return { adjustments: structuredClone(sidecarOf(args.path)) };
+    if (cmd === 'rrweb_resolve_ai') return [face || !sidecarOf(args.paths[0]).masks.some((m) => m.name === 'Studio face') ? { ok: true } : { ok: false, error: 'No faces found' }];
+    if (cmd === 'save_metadata_and_update_thumbnail') { sidecars.set(args.path, args.adjustments); seen.saved.push(args.path); }
+    if (cmd === 'rrweb_release_ai') seen.freed++;
     return null;
   };
   const proc = {
-    load: async () => structuredClone(sidecar),
-    patchPhoto: async (p, patch) => { sidecar = { ...sidecar, ...patch }; },
+    load: async (p) => structuredClone(sidecarOf(p)),
+    patchPhoto: async (p, patch) => { sidecars.set(p, { ...sidecarOf(p), ...patch }); },
     exportPhotos: async (ctx, [p], o) => {
       seen.exports.push(o);
       fs.mkdirSync(o.folder, { recursive: true });
@@ -135,7 +137,7 @@ function studioWith({ noise = 1, iso = 200, face = true, failGimp, coverage = tr
   };
   const job = { results: [] };
   const ctx = { job, log() {}, progress() {}, checkCancelled() {}, onCancel() {}, result: (r) => job.results.push(r) };
-  return { dir, photo, seen, ctx, get sidecar() { return sidecar; }, studio: createStudio({ apps, proc, bridge, dataDir: path.join(dir, 'data'), log: {} }), edit };
+  return { dir, photo, seen, ctx, get sidecar() { return sidecars.get(photo); }, studio: createStudio({ apps, proc, bridge, dataDir: path.join(dir, 'data'), log: {} }), edit };
 }
 
 test('one call makes a picture and a layered file, and leaves the edit of the photo as it was', async () => {
@@ -146,6 +148,8 @@ test('one call makes a picture and a layered file, and leaves the edit of the ph
   assert.deepEqual(fs.readdirSync(path.join(s.dir, 'Studio')).sort(), ['a-glitch.jpg', 'a-glitch.psd', 'a-stadium-beams.jpg', 'a-stadium-beams.psd']);
   assert.deepEqual(s.sidecar, s.edit);
   assert.ok(s.seen.commands.includes('select.saveSelection'));
+  assert.ok(s.seen.saved.length && !s.seen.saved.includes(s.photo), 'only the copy gets masks, a killed job leaves no trace');
+  assert.equal(s.seen.freed, 2, 'the AI models are freed after the masks and after the photo');
   assert.deepEqual(fs.readdirSync(path.join(s.dir, 'data', 'studio-work')), [], 'work files are gone');
   // again: nothing is overwritten
   await s.studio.run(s.ctx, { paths: [s.photo], looks: ['glitch'], longEdge: 1500, master: 'none' });

@@ -4,10 +4,10 @@
 //
 // The photo and its sidecar are not changed. For every photo and look a new
 // JPEG and, unless switched off, a layered PSD is written; nothing existing is ever overwritten.
+import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { isDeepStrictEqual } from 'node:util';
 import { LOOKS } from './studio/looks.mjs';
 import { NOISE, aiMaskContainer, chooseDenoise, isoOf, judge } from './process.mjs';
 import { answer } from './apps.mjs';
@@ -106,9 +106,16 @@ export function analyseMask(m) {
   // half the thickness of a head, by the size of the body
   const half = Math.max(1, Math.sqrt(sum) * 0.09);
   let hx = sx / sum, hy = top + (bottom - top) * 0.06, size = (bottom - top) * 0.13;
-  let first = 0;
-  while (first < w * h && dist[first] < half * 3) first++;
-  if (first < w * h) {
+  // the highest thick part, but one above the middle of the body before one far beside it (a raised arm close to the camera)
+  let first = -1;
+  let best = Infinity;
+  for (let k = 0; k < w * h; k++) {
+    if (dist[k] < half * 3) continue;
+    const x = k % w;
+    const cost = (k - x) / w + Math.abs(x - sx / sum) * 0.5;
+    if (cost < best) { best = cost; first = k; }
+  }
+  if (first >= 0) {
     const y0 = Math.floor(first / w), y1 = Math.min(h, Math.ceil(y0 + half * 1.5));
     hx = first % w;
     // from the first pixel to the middle of what is around it
@@ -124,7 +131,7 @@ export function analyseMask(m) {
   return { coverage: r(coverage), box: [r(x0 / w), r(top / h), r((x1 + 1) / w), r((bottom + 1) / h)], center: r(sx / sum / w),
     head: [r(hx / w), r(hy / h)], headSize: r(size / h) };
 }
-/** The biggest face of a face mask: { head: [x, y], headSize } as fractions of the picture; null when there is none */
+/** The main face of a face mask, a big one near the middle: { head: [x, y], headSize } as fractions of the picture; null when there is none */
 export function analyseFaces(m) {
   const { w, h, channels, data } = m;
   const seen = new Uint8Array(w * h);
@@ -142,9 +149,10 @@ export function analyseFaces(m) {
       f.x0 = Math.min(f.x0, x); f.x1 = Math.max(f.x1, x); f.y0 = Math.min(f.y0, y); f.y1 = Math.max(f.y1, y);
       for (const [to, ok] of [[k - 1, x > 0], [k + 1, x < w - 1], [k - w, y > 0], [k + w, y < h - 1]]) if (ok && on(to)) { seen[to] = 1; stack.push(to); }
     }
-    if (!best || f.n > best.n) best = f;
+    f.score = Math.sqrt(f.n) * (1 - Math.abs((f.x0 + f.x1) / 2 / w - 0.5) * 1.2);
+    if (f.n >= w * h * 0.0001 && !(best?.score >= f.score)) best = f;
   }
-  if (!best || best.n < w * h * 0.0001) return null;
+  if (!best) return null;
   const r = (v) => Math.round(v * 1000) / 1000;
   // the skin of a face ends at the hair: the head is larger, and reaches higher
   const tall = Math.max(best.y1 - best.y0, best.x1 - best.x0) + 1;
@@ -298,25 +306,35 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
     if (photo.error || !photo.output) throw new Error(photo.error || 'RapidRAW exported no file');
     return { file: photo.output };
   }
-  // An AI mask is computed for the sidecar, so it is added there, read and taken away again
+  /** AI models are freed after every step that used them: together they do not fit on a small graphics card */
+  const freeAi = () => bridge('rrweb_release_ai', {}).catch(() => {}); // not in an older RapidRAW
+  /**
+   * RapidRAW works on a copy in the work folder: AI masks are computed for a sidecar, and a job that is killed
+   * must leave nothing in the edit of the photo.
+   */
+  async function workingCopy(p, dir, own) {
+    const source = p.replace(/\?vc=[^/\\]*$/, ''); // a virtual copy has its own edit, not its own file
+    const copy = path.join(dir, path.basename(source));
+    await fsp.copyFile(source, copy, fs.constants.COPYFILE_FICLONE);
+    const { atime, mtime } = await fsp.stat(source);
+    await fsp.utimes(copy, atime, mtime);
+    await bridge('save_metadata_and_update_thumbnail', { path: copy, adjustments: own });
+    return copy;
+  }
   async function aiMask(ctx, p, spec, dir, ai) {
-    const saved = (await bridge('load_metadata', { path: p }))?.adjustments ?? null;
     const before = await proc.load(p);
     const name = `Studio ${ai.type}`;
-    const container = aiMaskContainer({ ...ai, name }, maskDefaults);
-    const others = (before.masks ?? []).filter((m) => m.name !== name);
+    await proc.patchPhoto(p, { masks: [...(before.masks ?? []), aiMaskContainer({ ...ai, name }, maskDefaults)] });
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('RapidRAW did not finish the AI mask within 10 minutes')), 10 * 60 * 1000); });
     let mine;
     try {
-      await proc.patchPhoto(p, { masks: [...others, container] });
-      const [res] = await bridge('rrweb_resolve_ai', { paths: [p], skipDenoise: true });
+      const [res] = await Promise.race([bridge('rrweb_resolve_ai', { paths: [p], skipDenoise: true }), late]);
       if (res && !res.ok) throw new Error(res.error);
       mine = (await proc.load(p)).masks?.find((m) => m.name === name);
     } finally {
-      // exactly what was saved before; if somebody edited the photo meanwhile, their edit stays and only the mask goes
-      const now = await proc.load(p);
-      const rest = { ...now, masks: (now.masks ?? []).filter((m) => m.name !== name) };
-      const same = isDeepStrictEqual(rest, { ...before, masks: others });
-      await bridge('save_metadata_and_update_thumbnail', { path: p, adjustments: same ? saved ?? {} : rest });
+      clearTimeout(timer);
+      await bridge('save_metadata_and_update_thumbnail', { path: p, adjustments: before });
     }
     if (!mine) throw new Error('RapidRAW returned no mask');
     const folder = path.join(dir, `mask-${ai.type}`);
@@ -368,7 +386,7 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
         if (!m || !mask) return;
         if (m.mask === 'face') {
           // a soft oval over the head: the effect goes everywhere but there
-          const r = vars.headSize * H;
+          const r = vars.headSize * H * (vars.sure ? 1 : 1.25);
           await run('select.rect', { x: Math.round(vars.x * W - r * 0.8), y: Math.round(vars.y * H - r), width: Math.round(r * 1.6), height: Math.round(r * 2), ellipse: true, feather: Math.max(1, Math.round(r * 0.35)) });
           await run('layer.layerMask.hideSelection');
           await run('select.deselect').catch(() => {});
@@ -478,7 +496,7 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
       // with room above the head the letters stand behind it: it covers only the lower part of one or two of them.
       // Without room they stand in front, at the bottom, where nothing hides them
       ...(top >= 0.17 ? { titleY: Math.min(0.42, top - 0.02), titleMask: 'behind' } : { titleY: 0.84, titleMask: '' }),
-      headSize, seed: spec.seed ?? 7,
+      headSize, sure: !!base.where?.face, seed: spec.seed ?? 7,
       ...toneVars(base.tones ?? { dark: 0.05, mid: 0.3, light: 0.9, backdrop: 0.14 }, base.lift) };
     vars.dimAll = Math.round(vars.dim * 35) / 100;
     const { width: W, height: H } = base.size;
@@ -552,11 +570,13 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
       try {
         ctx.progress(done.size, total, p);
         const own = await proc.load(p);
-        const clean = await denoise(ctx, p, spec, own);
+        const copy = await workingCopy(p, dir, own);
+        const clean = await denoise(ctx, copy, spec, own);
         const edited = spec.isEdited ? spec.isEdited(own) : false;
         const wantGrade = spec.grade === 'always' || (spec.grade !== 'never' && !edited);
         ctx.log(`${path.basename(p)}: RapidRAW finds the performer`);
-        try { found = await findPerformer(ctx, p, spec, dir); } catch (e) { if (e.cancelled) throw e; findError = e.message; ctx.log(`${path.basename(p)}: no performer mask (${e.message})`); }
+        try { found = await findPerformer(ctx, copy, spec, dir); } catch (e) { if (e.cancelled) throw e; findError = e.message; ctx.log(`${path.basename(p)}: no performer mask (${e.message})`); }
+        await freeAi();
         for (const l of todo) {
           ctx.checkCancelled();
           const t0 = Date.now();
@@ -567,7 +587,7 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
             const key = JSON.stringify(grade);
             if (!developed.has(key)) {
               ctx.log(`${path.basename(p)}: RapidRAW develops the photo${grade ? ` for ${l.title}` : ' with its own edit'}`);
-              const d = await develop(ctx, p, spec, path.join(dir, `d${developed.size}`), grade, clean);
+              const d = await develop(ctx, copy, spec, path.join(dir, `d${developed.size}`), grade, clean);
               developed.set(key, { ...d, size: await tiffSize(d.file), lift: grade ? found?.tones.lift ?? 0 : 0 });
             }
             Object.assign(r, await make(ctx, p, l, { ...found, colors: found?.colors ?? ['#ffb066', '#38c6ff'], ...developed.get(key) }, spec, dir), { ok: true, performer: found?.where ?? null });
@@ -584,7 +604,10 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
           done.add(`${p}|${l.id}`);
           ctx.progress(done.size, total);
         }
-      } finally { if (process.env.RR_STUDIO_KEEP !== '1') await fsp.rm(dir, { recursive: true, force: true }).catch(() => {}); } // RR_STUDIO_KEEP=1: look at the parts
+      } finally {
+        await freeAi();
+        if (process.env.RR_STUDIO_KEEP !== '1') await fsp.rm(dir, { recursive: true, force: true }).catch(() => {}); // RR_STUDIO_KEEP=1: look at the parts
+      }
     }
     ctx.progress(done.size, total, null);
     const all = ctx.job.results;
