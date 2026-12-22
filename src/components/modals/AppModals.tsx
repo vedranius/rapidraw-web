@@ -212,6 +212,7 @@ export default function AppModals(props: AppModalsProps) {
         isOpen={editAgentModalState.isOpen}
         onClose={() => setUI({ editAgentModalState: { isOpen: false, targetPaths: [] } })}
         targetPaths={editAgentModalState.targetPaths}
+        initialTab={editAgentModalState.tab}
         onApplied={async () => {
           const paths = editAgentModalState.targetPaths;
           paths.forEach((path) => globalImageCache.delete(path));

@@ -19,6 +19,11 @@ Start every job with `rapidraw_status` and, if the job may need layers, PhotoCra
 `photocraft` is missing, say so once, do everything RapidRAW can do, and offer the setup script for the rest.
 Never imitate a layered composite with RapidRAW sliders.
 
+**Shortcut:** for one spectacular concert picture (beams, sparks, prism, 3D band name, glitch, neon, gig poster) do not
+build it by hand: `rapidraw_studio` does the whole way in one call, with PhotoCraft, GIMP and Blender (skill
+`concert-studio`). If only the `rapidraw` server is connected, PhotoCraft is also reachable through it:
+`rapidraw_apps {action: "call", app: "photocraft", tool, arguments}`.
+
 ## Who does what
 
 | The user asks for | Engine | How |

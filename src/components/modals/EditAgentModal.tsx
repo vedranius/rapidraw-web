@@ -12,6 +12,7 @@ import {
   FileText,
   Image as ImageIcon,
   KeyRound,
+  Layers,
   Loader2,
   Play,
   Plug,
@@ -39,6 +40,7 @@ import { ADJUSTMENT_REFERENCE, AGENT_TOOL_CATALOG, getTool } from '../../agent/c
 import { buildAgentContext } from '../../agent/context';
 import { describeLocalFallback, planLocally, planWithAi } from '../../agent/planner';
 import McpPanel from './McpPanel';
+import StudioPanel from './StudioPanel';
 import {
   deleteCustomSkill,
   getAllSkills,
@@ -53,6 +55,7 @@ interface EditAgentModalProps {
   isOpen: boolean;
   onClose(): void;
   targetPaths: string[];
+  initialTab?: 'studio';
   onApplied?(): void | Promise<void>;
   handleImageSelect(path: string): void;
   refreshImageList(): Promise<void>;
@@ -160,13 +163,14 @@ export default function EditAgentModal({
   isOpen,
   onClose,
   targetPaths,
+  initialTab,
   onApplied,
   handleImageSelect,
   refreshImageList,
 }: EditAgentModalProps) {
   const [isMounted, setIsMounted] = useState(false);
   const [show, setShow] = useState(false);
-  const [tab, setTab] = useState<'agent' | 'skills' | 'tools' | 'provider' | 'mcp'>('agent');
+  const [tab, setTab] = useState<'agent' | 'studio' | 'skills' | 'tools' | 'provider' | 'mcp'>('agent');
   const [toolQuery, setToolQuery] = useState('');
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<AgentMessage[]>([]);
@@ -273,7 +277,7 @@ export default function EditAgentModal({
   useEffect(() => {
     if (!isOpen) return;
     setPlanError(null);
-    setTab('agent');
+    setTab(initialTab ?? 'agent');
     setMessages([]);
     setPlan(null);
     setResults([]);
@@ -283,7 +287,7 @@ export default function EditAgentModal({
     setSkills(getAllSkills());
     void loadInstalledSkills().then(() => setSkills(getAllSkills()));
     void refreshAiStatus();
-  }, [isOpen, refreshAiStatus, targetPaths]);
+  }, [isOpen, initialTab, refreshAiStatus, targetPaths]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -729,6 +733,7 @@ export default function EditAgentModal({
         <div className="flex items-center gap-1 border-b border-border-color px-3 py-1.5">
           {[
             { id: 'agent' as const, label: 'AI Editor', icon: <Sparkles size={13} /> },
+            { id: 'studio' as const, label: 'Studio', icon: <Layers size={13} /> },
             { id: 'skills' as const, label: `Skills (${skills.length})`, icon: <BookOpen size={13} /> },
             { id: 'tools' as const, label: `Commands (${AGENT_TOOL_CATALOG.length})`, icon: <Cpu size={13} /> },
             { id: 'provider' as const, label: 'AI provider', icon: <Server size={13} /> },
@@ -1357,6 +1362,16 @@ export default function EditAgentModal({
               </pre>
             </details>
           </div>
+        )}
+
+        {tab === 'studio' && (
+          <StudioPanel
+            paths={sessionPaths}
+            onOpen={(path) => {
+              handleImageSelect(path);
+              onClose();
+            }}
+          />
         )}
 
         {tab === 'mcp' && <McpPanel onSkillsChanged={() => setSkills(getAllSkills())} />}
