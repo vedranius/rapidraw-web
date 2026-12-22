@@ -3,6 +3,8 @@
     "basic": {
       "blacks": "Juodi tonai",
       "brightness": "Šviesumas",
+      "cameraMatch": "Kaip fotoaparato",
+      "cameraMatchDesc": "Naudoja paties fotoaparato JPEG šviesumą ir spalvas",
       "contrast": "Kontrastas",
       "exposure": "Ekspozicija",
       "highlights": "Šviesios sritys",
@@ -279,11 +281,13 @@
     "albums": {
       "alreadyAtRoot": "Jau yra šakniniame aplanke",
       "alreadyHere": "Jau čia",
+      "current": "{{name}} (dabartinė)",
       "deleteAlbum": "Ištrinti albumą",
       "deleteGroup": "Ištrinti grupę",
       "moveHere": "Perkelti čia",
       "moveTo": "Perkelti į...",
       "newAlbum": "Naujas albumas",
+      "newAlbumOrGroup": "Naujas albumas arba grupė",
       "newGroup": "Nauja grupė",
       "renameAlbum": "Pervadinti albumą",
       "renameGroup": "Pervadinti grupę",
@@ -991,7 +995,13 @@
         "eraser": "Trintukas",
         "feather": "Kraštų suliejimas",
         "flow": "Srautas",
+        "flowTooltip": "Kaukę kaupia palaipsniui su kiekvienu potėpiu",
+        "mode": "Režimas",
+        "normal": "Įprastas",
+        "normalTooltip": "Piešia kaukę visu stiprumu",
         "size": "Teptuko dydis",
+        "smart": "Išmanus",
+        "smartTooltip": "Pasirenka tik sritis, panašias į tas, per kurias piešiate",
         "add": "Pridėti",
         "erase": "Trinti"
       },
@@ -1013,6 +1023,7 @@
         "tolerance": "Tolerancija",
         "roundness": "Apvalumas",
         "points": "Kontūras",
+        "flow": "Srautas",
         "intensity": "Intensyvumas",
         "pressure": "Spaudimas"
       },
@@ -2210,6 +2221,8 @@
       "cancelJob": "Atšaukti",
       "failed": "Nepavyko užbaigti: {{err}}",
       "cantMoveFolder": "{{name}} negalima perkelti čia",
+      "alreadyInAlbum": "Jau albume {{name}}",
+      "fileOffline": "Šis failas neprisijungęs.",
       "photoOffline": "Ši nuotrauka neprisijungusi."
     },
     "duplicates": {
@@ -2282,7 +2295,7 @@
       "linear": "Tiesinis gradientas",
       "liquify": "Plastika (Liquify)",
       "luminance": "Skaistis",
-      "matchBrush": "Atitikimo teptukas",
+      "matchBrush": "Išmanusis teptukas",
       "others": "Kiti",
       "quickErase": "Greitas trynimas",
       "quickEraser": "Greitas trintukas",
@@ -2899,6 +2912,7 @@
     },
     "keybinds": {
       "actions": {
+        "add_to_target_album": "Pridėti į tikslinį albumą",
         "auto_straighten": "Automatinis tiesinimas",
         "brush_size_down": "Sumažinti teptuko dydį",
         "brush_size_up": "Padidinti teptuko dydį",
@@ -3012,6 +3026,7 @@
         "video_export_frame": "Eksportuoti kadrą",
         "video_copy_adjustments": "Kopijuoti koregavimus",
         "video_paste_adjustments": "Įklijuoti koregavimus į pasirinkimą",
+        "video_paste_properties": "Įklijuoti savybes į pasirinkimą",
         "video_freeze_frame": "Sustabdyti kadrą ties atkūrimo galvute",
         "video_insert": "Įterpti aktyvią mediją ties atkūrimo galvute",
         "video_overwrite": "Perrašyti aktyvia medija ties atkūrimo galvute",
@@ -3123,6 +3138,8 @@
           "description": "Vykdo kaukes, žymėjimą ir paprastą generatyvinį pakeitimą šiame kompiuteryje.",
           "gpuAcceleration": "GPU spartinimas",
           "gpuAccelerationDesc": "Vykdo triukšmo slopinimą, kaukes, gylio žemėlapius ir žymėjimą vaizdo plokštėje. Išjunkite, jei DI funkcijos stringa ar veikia netinkamai.",
+          "objectRemoval": "DI objektų šalinimas",
+          "objectRemovalDesc": "Greitas trynimas ir bazinis objektų užpildymas taip pat pašalina šešėlius ir atspindžius bei sukuria tikroviškesnį foną. Pirmą kartą naudojant atsisiunčiama 2,7 GB, geriausiai veikia su bent 8 GB vaizdo atminties.",
           "title": "Integruotas DI",
           "gpuAccelerationLabel": "Naudoti GPU DI modeliams",
           "feature1": "DI kaukės (pagrindinis objektas, dangus, pirmas planas)",
@@ -3178,6 +3195,8 @@
         "autoLensCorrectionDesc": "Ištaiso iškraipymą, chromatinę aberaciją ir vinjetavimą pagal objektyvo profilį kiekvienos nuotraukos metaduomenyse.",
         "cameraDefaults": "Numatytosios reikšmės pagal fotoaparatą",
         "cameraDefaultsDesc": "Šių fotoaparatų nuotraukos gauna savo šabloną; kiti fotoaparatai naudoja numatytąjį šabloną.",
+        "cameraMatch": "Atitikti fotoaparato vaizdą",
+        "cameraMatchDesc": "Neredaguoti RAW failai pradedami nuo fotoaparato į juos įterpto JPEG šviesumo ir spalvų.",
         "cameraPresetMissing": "Pasirinktas šablonas ištrintas, todėl šis fotoaparatas naudoja numatytąjį šabloną.",
         "description": "Nustačius numatytąsias reikšmes, RAW miniatiūros atvaizduojamos vietoj įterptų peržiūrų, todėl iš pradžių įkeliamos lėčiau.",
         "lensCorrection": "Automatinė objektyvo korekcija",
@@ -3355,7 +3374,7 @@
       "amount": "Kiekis",
       "clearCustomTooltip": "Išvalyti DI raktažodžių sąrašą",
       "customList": "Pasirinktinis DI raktažodžių sąrašas",
-      "customListDesc": "Jei nurodyta, DI raktažodžių pasiūlymai naudoja tik šiuos raktažodžius vietoj integruoto sąrašo. Tik anglų kalba.",
+      "customListDesc": "DI raktažodžių pasiūlymai, be integruoto sąrašo, atsižvelgia ir į šiuos raktažodžius. Tik anglų kalba.",
       "noCustomTags": "Pasirinktinių DI raktažodžių nėra, naudojamas integruotas sąrašas",
       "removeCustomTooltip": "Pašalinti raktažodį „{{tag}}“",
       "title": "Raktažodžiai",
@@ -3403,7 +3422,8 @@
         "you": "Už tai, kad naudojate ir palaikote RapidRAW. Jūsų susidomėjimas palaiko šį projektą gyvą.",
         "youLabel": "Jums",
         "deepfilternet": "Už kalbos gerinimo modelį, kuris vaizdo įrašų garse atskiria balsus nuo foninio triukšmo (MIT/Apache-2.0).",
-        "demucs": "Už Hybrid Transformer Demucs modelį, kuris padalija muziką į būgnus, bosą, vokalą ir kitus instrumentus (MIT)."
+        "demucs": "Už Hybrid Transformer Demucs modelį, kuris padalija muziką į būgnus, bosą, vokalą ir kitus instrumentus (MIT).",
+        "depthAnything3": "Už monokuliarinį gylio modelį, kuriuo grindžiamos paviršiaus normalės efektui „Apšvietimo keitimas“ ir Ken Burns 3D kamera (Apache-2.0)."
       },
       "title": "Ypatinga padėka"
     },
@@ -4055,7 +4075,8 @@
         "beats": "Ritmo aptikimas",
         "upload": "Įkėlimas į Immich",
         "voice": "Balso atskyrimas",
-        "instruments": "Instrumentų atskyrimas"
+        "instruments": "Instrumentų atskyrimas",
+        "scene": "3D scena"
       }
     },
     "keyframes": {
@@ -4256,6 +4277,8 @@
       "missing": "Trūksta",
       "nextFrame": "Kitas kadras",
       "paste": "Įklijuoti",
+      "pasteAllProperties": "Visos",
+      "pasteProperties": "Įklijuoti savybes",
       "playInToOut": "Leisti nuo įėjimo iki išėjimo",
       "playbackSettings": "Atkūrimo kokybė",
       "previousFrame": "Ankstesnis kadras",
@@ -4445,7 +4468,24 @@
       "mixed": "Mišrus",
       "beatsFailed": "Nepavyko rasti ritmo dūžių.",
       "noBeats": "Ritmo dūžių nerasta.",
-      "customLayout": "Pasirinktinis išdėstymas"
+      "customLayout": "Pasirinktinis išdėstymas",
+      "camera": {
+        "title": "3D kamera",
+        "moves": {
+          "pushIn": "Priartėti",
+          "pullOut": "Nutolti",
+          "orbitLeft": "Orbita kairėn",
+          "orbitRight": "Orbita dešinėn",
+          "rise": "Kilti",
+          "swoop": "Lankas",
+          "vertigo": "Vertigo",
+          "float": "Sklandyti"
+        },
+        "push": "Važiavimas",
+        "zoom": "Mastelis",
+        "parallax": "Paralaksas",
+        "pivot": "Atramos taškas"
+      }
     },
     "presets": {
       "applyToSelection": "Taikyti pasirinktiems klipams"

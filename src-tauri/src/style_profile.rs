@@ -3458,11 +3458,9 @@ pub(crate) fn auto_baseline_for_image(
         base_adjustments.clone()
     };
     let render = crate::render::options::resolve_render_options(settings, is_raw);
-    let exposure = crate::render::adjustment_utils::effective_baseline_exposure(
-        &base_for_exposure,
-        as_shot,
-        render.baseline,
-    );
+    let exposure =
+        crate::render::adjustment_utils::base_look(&base_for_exposure, is_raw, as_shot, render)
+            .exposure;
     let results = crate::adjustments::auto_adjust::perform_auto_analysis(image, exposure);
     // Take most, but not all, of the auto lift: the result should still look
     // graded rather than like a flat auto-correct.
@@ -5333,7 +5331,9 @@ mod real_photos {
                     .map(|stats| (*stats).clone())
             } else if edited {
                 let preview = std::fs::read(&raf).ok().and_then(|bytes| {
-                    crate::decode::image_loader::safe_embedded_preview_fallback(&bytes, &raf_str)
+                    crate::decode::image_loader::safe_embedded_preview_fallback(
+                        &bytes, &raf_str, 1024,
+                    )
                 });
                 preview.map(|preview| {
                     default_previews += 1;

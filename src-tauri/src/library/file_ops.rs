@@ -677,6 +677,7 @@ pub async fn move_files(
     destination_folder: String,
     app_handle: AppHandle,
 ) -> Result<HashMap<String, String>, String> {
+    crate::video::project_files::settle_writes(&source_paths)?;
     let dest_path = Path::new(&destination_folder);
     if !dest_path.is_dir() {
         return Err(format!(
@@ -960,7 +961,7 @@ fn remove_files_of(
     let kept: HashSet<PathBuf> = kept.into_iter().collect();
     let mut deletions: HashSet<String> = removed
         .iter()
-        .filter(|file| is_supported_image_file(file))
+        .filter(|file| is_supported_image_file(file) || is_video_file(file))
         .map(|file| file.to_string_lossy().into_owned())
         .collect();
     let mut not_removed = Vec::new();
@@ -987,6 +988,8 @@ pub fn delete_files_from_disk(
     permanently: bool,
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
+    crate::library::sidecars::ensure_online(&paths)?;
+    crate::video::project_files::settle_writes(&paths)?;
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, false)?;
     let files_by_path = paths
         .into_iter()
@@ -1022,7 +1025,7 @@ fn deletion_stem_for(filename: &str) -> Option<&str> {
         image_name
     } else if filename.ends_with(".rrexif") {
         filename.trim_end_matches(".rrexif")
-    } else if is_supported_image_file(filename) {
+    } else if is_supported_image_file(filename) || is_video_file(filename) {
         filename
     } else {
         return None;
@@ -1038,6 +1041,8 @@ pub fn delete_files_with_associated(
     permanently: bool,
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
+    crate::library::sidecars::ensure_online(&paths)?;
+    crate::video::project_files::settle_writes(&paths)?;
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, true)?;
 
     let stem_of = |source_path: &Path| {
@@ -1074,10 +1079,14 @@ pub fn delete_files_with_associated(
                     let files = files_by_stem
                         .entry((parent_dir.clone(), stem.to_string()))
                         .or_default();
-                    if is_supported_image_file(&entry_path) {
-                        files.extend(crate::metadata::xmp::associated_xmp_paths(&entry_path));
+                    if is_video_file(&entry_path) {
+                        files.extend(find_all_associated_files(&entry_path).unwrap_or_default());
+                    } else {
+                        if is_supported_image_file(&entry_path) {
+                            files.extend(crate::metadata::xmp::associated_xmp_paths(&entry_path));
+                        }
+                        files.push(entry_path);
                     }
-                    files.push(entry_path);
                 }
             }
         }
@@ -1359,6 +1368,7 @@ pub fn rename_files(
     if paths.is_empty() {
         return Ok(Vec::new());
     }
+    crate::video::project_files::settle_writes(&paths)?;
 
     // An image and its virtual copies share one file, so rename each file once.
     let mut original_paths: Vec<PathBuf> = Vec::new();

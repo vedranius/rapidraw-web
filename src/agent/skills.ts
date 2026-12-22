@@ -12,6 +12,10 @@ import socialExport from './skills/social-export.md?raw';
 import cullBurst from './skills/cull-burst.md?raw';
 import concertBestOf from './skills/concert-best-of.md?raw';
 import stageFireIce from './skills/stage-fire-ice.md?raw';
+import weddingDay from './skills/wedding-day.md?raw';
+import sportAction from './skills/sport-action.md?raw';
+import naturalLandscape from './skills/natural-landscape.md?raw';
+import nightSky from './skills/night-sky.md?raw';
 
 const CUSTOM_SKILLS_KEY = 'rapidraw.editAgent.customSkills.v1';
 
@@ -74,7 +78,11 @@ export function parseSkillMarkdown(raw: string): AgentSkill {
   return parseSkill(raw, false);
 }
 
+// matchSkill gives a tie to the first one: a genre goes before the general recipes ("best photos of the wedding")
 export const BUILT_IN_SKILLS: AgentSkill[] = [
+  weddingDay,
+  sportAction,
+  nightSky,
   concertHero,
   portraitClean,
   hdrBracket,
@@ -87,6 +95,7 @@ export const BUILT_IN_SKILLS: AgentSkill[] = [
   cullBurst,
   concertBestOf,
   stageFireIce,
+  naturalLandscape,
 ].map((raw) => parseSkill(raw, true));
 
 export function loadCustomSkills(): AgentSkill[] {

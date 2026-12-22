@@ -136,6 +136,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "whites",
         "blacks",
         "toneMapper",
+        "cameraMatch",
         "temperature",
         "tint",
         "whiteBalance",
@@ -738,6 +739,8 @@ pub struct AppSettings {
     pub prompt_ai: PromptAiConfig,
     #[serde(default = "default_ai_gpu_acceleration")]
     pub ai_gpu_acceleration: bool,
+    #[serde(default)]
+    pub ai_object_removal: bool,
     #[serde(default = "default_open_tree_sections")]
     pub open_tree_sections: Vec<String>,
     #[serde(default)]
@@ -1046,6 +1049,7 @@ impl Default for AppSettings {
             ai_provider: Some("cpu".to_string()),
             prompt_ai: PromptAiConfig::default(),
             ai_gpu_acceleration: default_ai_gpu_acceleration(),
+            ai_object_removal: false,
             open_tree_sections: default_open_tree_sections(),
             copy_paste_settings: CopyPasteSettings::default(),
             raw_highlight_compression: Some(2.5),

@@ -3,6 +3,8 @@
     "basic": {
       "blacks": "Negres",
       "brightness": "Brillantor",
+      "cameraMatch": "Com la càmera",
+      "cameraMatchDesc": "Fa servir la brillantor i els colors del JPEG de la càmera",
       "contrast": "Contrast",
       "exposure": "Exposició",
       "highlights": "Altes llums",
@@ -279,11 +281,13 @@
     "albums": {
       "alreadyAtRoot": "Ja és a l'arrel",
       "alreadyHere": "Ja és aquí",
+      "current": "{{name}} (actual)",
       "deleteAlbum": "Eliminar àlbum",
       "deleteGroup": "Eliminar grup",
       "moveHere": "Moure aquí",
       "moveTo": "Moure a...",
       "newAlbum": "Nou àlbum",
+      "newAlbumOrGroup": "Nou àlbum o grup",
       "newGroup": "Nou grup",
       "renameAlbum": "Reanomenar àlbum",
       "renameGroup": "Reanomenar grup",
@@ -919,7 +923,13 @@
         "eraser": "Goma d'esborrar",
         "feather": "Esvaïment del pinzell",
         "flow": "Flux",
-        "size": "Mida del pinzell"
+        "flowTooltip": "Construeix la màscara gradualment amb cada traç",
+        "mode": "Mode",
+        "normal": "Normal",
+        "normalTooltip": "Pinta la màscara a plena intensitat",
+        "size": "Mida del pinzell",
+        "smart": "Smart",
+        "smartTooltip": "Selecciona només les zones semblants a on pintes"
       },
       "comingSoon": "Aviat disponible",
       "depthRange": {
@@ -938,7 +948,8 @@
         "grow": "Expandir",
         "tolerance": "Tolerància",
         "roundness": "Rodonesa",
-        "points": "Traçat"
+        "points": "Traçat",
+        "flow": "Flux"
       },
       "patches": {
         "copyName": "Còpia de {{name}}",
@@ -2093,6 +2104,8 @@
       "cancelJob": "Cancel·la",
       "failed": "No s'ha pogut completar: {{err}}",
       "cantMoveFolder": "No es pot moure {{name}} aquí",
+      "alreadyInAlbum": "Ja és a {{name}}",
+      "fileOffline": "Aquest fitxer està fora de línia.",
       "photoOffline": "Aquesta foto està fora de línia."
     },
     "duplicates": {
@@ -2160,7 +2173,7 @@
       "linear": "Lineal",
       "liquify": "Liquar",
       "luminance": "Luminància",
-      "matchBrush": "Pinzell de coincidència",
+      "matchBrush": "Pinzell intel·ligent",
       "others": "Altres",
       "quickErase": "Esborrat ràpid",
       "quickEraser": "Goma d'esborrar ràpida",
@@ -2866,6 +2879,7 @@
     },
     "keybinds": {
       "actions": {
+        "add_to_target_album": "Afegeix a l'àlbum de destinació",
         "auto_straighten": "Redreçar automàticament",
         "brush_size_down": "Reduir mida del pinzell",
         "brush_size_up": "Augmentar mida del pinzell",
@@ -2979,6 +2993,7 @@
         "video_export_frame": "Exportar fotograma",
         "video_copy_adjustments": "Copiar ajustaments",
         "video_paste_adjustments": "Enganxar ajustaments a la selecció",
+        "video_paste_properties": "Enganxar propietats a la selecció",
         "video_freeze_frame": "Congelar fotograma al capçal de reproducció",
         "video_insert": "Inserir el mitjà actiu al capçal de reproducció",
         "video_overwrite": "Sobreescriure amb el mitjà actiu al capçal de reproducció",
@@ -3090,6 +3105,8 @@
           "description": "Executa màscares, etiquetatge i substitució generativa simple en aquest ordinador.",
           "gpuAcceleration": "Acceleració per GPU",
           "gpuAccelerationDesc": "Executa la reducció de soroll, les màscares, els mapes de profunditat i l'etiquetatge a la targeta gràfica. Desactiva-ho si les funcions d'IA fallen o donen resultats incorrectes.",
+          "objectRemoval": "Eliminació d'objectes amb IA",
+          "objectRemovalDesc": "L'esborrat ràpid i l'inpainting bàsic també eliminen ombres i reflexos i reconstrueixen un fons més realista. Baixa 2,7 GB el primer cop i funciona millor amb 8 GB o més de memòria gràfica.",
           "title": "IA integrada",
           "gpuAccelerationLabel": "Utilitza la GPU per als models d'IA",
           "feature1": "Emmascarament d'IA (Subjecte, Cel, Primer pla)",
@@ -3145,6 +3162,8 @@
         "autoLensCorrectionDesc": "Corregeix la distorsió, l'aberració cromàtica i el vinyetatge amb el perfil d'objectiu de les metadades de cada foto.",
         "cameraDefaults": "Valors per defecte per càmera",
         "cameraDefaultsDesc": "Les fotos d'aquestes càmeres tenen el seu propi preajust; les altres càmeres fan servir el preajust per defecte.",
+        "cameraMatch": "Igualar l'aspecte de la càmera",
+        "cameraMatchDesc": "Els fitxers RAW sense editar parteixen de la brillantor i els colors del JPEG que la càmera hi va incrustar.",
         "cameraPresetMissing": "El preajust escollit s'ha eliminat, per això aquesta càmera fa servir el preajust per defecte.",
         "description": "Amb valors per defecte, les miniatures RAW es renderitzen en lloc de fer servir les previsualitzacions incrustades, i al principi carreguen més lentament.",
         "lensCorrection": "Correcció automàtica d'objectiu",
@@ -3310,7 +3329,7 @@
       "amount": "Quantitat",
       "clearCustomTooltip": "Buida la llista de paraules clau d'IA",
       "customList": "Llista personalitzada de paraules clau d'IA",
-      "customListDesc": "Si s'especifica, els suggeriments de paraules clau amb IA només fan servir aquestes paraules clau en lloc de la llista integrada. Només en anglès.",
+      "customListDesc": "La IA també té en compte aquestes paraules clau, a més de la llista integrada, quan suggereix paraules clau. Només en anglès.",
       "noCustomTags": "Cap paraula clau d'IA personalitzada, s'usa la llista integrada",
       "removeCustomTooltip": "Elimina la paraula clau \"{{tag}}\"",
       "title": "Paraules clau",
@@ -3357,7 +3376,8 @@
         "you": "A vosaltres, per utilitzar i donar suport a RapidRAW. El vostre interès manté aquest projecte viu i en evolució.",
         "youLabel": "Vosaltres",
         "deepfilternet": "Pel model de millora de la veu que separa les veus del soroll de fons a l'àudio dels vídeos (MIT/Apache-2.0).",
-        "demucs": "Pel model Hybrid Transformer Demucs que separa la música en bateria, baix, veus i altres instruments (MIT)."
+        "demucs": "Pel model Hybrid Transformer Demucs que separa la música en bateria, baix, veus i altres instruments (MIT).",
+        "depthAnything3": "Pel model de profunditat monocular darrere de les normals de superfície de l'efecte Relight i de la Càmera 3D de Ken Burns (Apache-2.0)."
       },
       "title": "Agraïments especials"
     },
@@ -3995,7 +4015,8 @@
         "beats": "Detecció de beats",
         "upload": "Pujada a Immich",
         "voice": "Separació de veu",
-        "instruments": "Separació d'instruments"
+        "instruments": "Separació d'instruments",
+        "scene": "Escena 3D"
       }
     },
     "keyframes": {
@@ -4194,6 +4215,8 @@
       "missing": "No trobat",
       "nextFrame": "Fotograma següent",
       "paste": "Enganxar",
+      "pasteAllProperties": "Totes",
+      "pasteProperties": "Enganxar propietats",
       "playInToOut": "Reproduir d'entrada a sortida",
       "playbackSettings": "Qualitat de reproducció",
       "previousFrame": "Fotograma anterior",
@@ -4381,7 +4404,24 @@
       "mixed": "Mixt",
       "beatsFailed": "No s'han pogut trobar els beats.",
       "noBeats": "No s'han trobat beats.",
-      "customLayout": "Disposició personalitzada"
+      "customLayout": "Disposició personalitzada",
+      "camera": {
+        "title": "Càmera 3D",
+        "moves": {
+          "pushIn": "Apropar",
+          "pullOut": "Allunyar",
+          "orbitLeft": "Òrbita a l'esquerra",
+          "orbitRight": "Òrbita a la dreta",
+          "rise": "Pujar",
+          "swoop": "Arc",
+          "vertigo": "Vertigen",
+          "float": "Surar"
+        },
+        "push": "Avanç",
+        "zoom": "Zoom",
+        "parallax": "Paral·laxi",
+        "pivot": "Pivot"
+      }
     },
     "presets": {
       "applyToSelection": "Aplicar als clips seleccionats"

@@ -172,8 +172,10 @@ export function createFiles({ settings, bridge, library = () => null, extraRoots
       await notRoot(real, 'deleted');
       ((await fsp.stat(real)).isDirectory() ? dirs : files).push(real);
     }
-    if (files.length) await bridge('delete_files_from_disk', { paths: files });
-    for (const d of dirs) await bridge('delete_folder', { path: d });
+    // Without a trash (some network drives) the files stay: say so instead of looking done
+    const kept = files.length ? ((await bridge('delete_files_from_disk', { paths: files, permanently: false })) ?? []) : [];
+    for (const d of dirs) if ((await bridge('delete_folder', { path: d, permanently: false })) === false) kept.push(d);
+    if (kept.length) throw new Error(`Could not be moved to the trash: ${kept.map((p) => path.basename(p)).join(', ')}`);
   }
 
   const commands = {

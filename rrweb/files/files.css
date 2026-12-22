@@ -175,6 +175,9 @@
 .rru-bar > div { height: 100%; background: #4caf50; transition: width .25s; }
 .rru-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .rru-grow { flex: 1; }
+.rru-channel { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; color: #ccc; cursor: pointer; }
+.rru-channel small { display: block; color: #888; }
+#rrf .rru-entry { padding: 0; border: 0; background: none; color: #8bf; font: inherit; cursor: pointer; }
 .rru-actions button { padding: 6px 14px; border: 0; border-radius: 6px; background: #333; color: #eee; font: inherit; cursor: pointer; }
 .rru-actions .rru-go { background: #2f6f3a; color: #fff; font-weight: 600; }
 .rru-actions button:disabled { opacity: .5; cursor: default; }

@@ -33,3 +33,5 @@ the web layer (`rrweb/`), the AI layer (AI Style, AI Editor, MCP server: `src/ag
   metadata (hierarchical keywords, label, undoable library actions, no XMP sidecar sync) and thumbnail JPEG encoding.
   Taken from upstream: culling, culling modal, library undo, thumbnail encoder. Kept on top: `includeScores` in
   culling (MCP ranking), denoise in MCP previews, fast-export denoise, AI Style keyword matching.
+- 2026-12-22 (after web 1.20.0): 39 commits. One conflict: upstream split the thumbnail cache key into `thumbnail_adjustments` and
+  `thumbnail_cache_key`; kept ours only as `pub(crate)` on `compute_thumbnail_cache_hash` (used by style_profile.rs).

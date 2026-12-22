@@ -1,7 +1,7 @@
 ---
 name: Clean Portrait
-description: Natural skin, soft highlight roll-off and a gentle local lift for portrait or wedding photographs.
-triggers: portrait, portret, wedding, vjenčanje, headshot, model, bride, groom, skin, koža, lice
+description: Natural skin, soft highlight roll-off and a gentle local lift for portrait photographs.
+triggers: portrait, portret, headshot, model, bride, groom, skin, koža, lice
 allowed-tools: photo.inspect, photo.auto-tone, photo.auto-lens, photo.auto-straighten, photo.histogram, photo.denoise, photo.ai-mask, photo.prompt-style, settings.patch, photo.crop
 ---
 

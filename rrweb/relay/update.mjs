@@ -7,28 +7,32 @@
 //             …_linux_<arch>.deb/.rpm   installed with pkexec (desktop) or passwordless sudo (server), then restarted
 //                                       (the systemd user service with systemctl --user restart)
 // Only the bundled relay (started by the bridge, which passes RR_TAG) installs; run.sh/run.ps1 only report updates.
-// Env: RR_UPDATE_REPO (vedranius/rapidraw-web), RR_NO_UPDATE=1 (no checks at all).
+// Env: RR_UPDATE_REPO (vedranius/rapidraw-web), RR_NO_UPDATE=1 (no checks at all), RR_UPDATE_CHANNEL (stable | beta).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { isBeta, isNewer, parseTag } from './version.mjs';
 
-export const TAG_RE = /^rapidraw-v(\d+\.\d+\.\d+)-web-v(\d+\.\d+\.\d+)$/;
-const cmpVer = (a, b) => {
-  const x = a.split('.').map(Number), y = b.split('.').map(Number);
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
-};
-export function parseTag(tag) {
-  const m = TAG_RE.exec(tag ?? '');
-  return m ? { up: m[1], web: m[2] } : null;
-}
-// A release is newer when its web layer is newer, or the same web layer ships on a newer RapidRAW
-export function isNewer(candidate, current) {
-  const c = parseTag(candidate), n = parseTag(current);
-  if (!c || !n) return false;
-  const w = cmpVer(c.web, n.web);
-  return w > 0 || (w === 0 && cmpVer(c.up, n.up) > 0);
+export { parseTag, isNewer };
+
+// Update channel: "stable" (GitHub's latest release) or "beta" (also prereleases). RR_UPDATE_CHANNEL wins over the
+// choice made in the browser, which the relay keeps in RR_CONFIG.
+export const CHANNELS = ['stable', 'beta'];
+
+// The release to offer. stable: GitHub's /releases/latest, never a beta. beta: the newest of the /releases list, final
+// versions included, that has the file this installation needs (a release can still be uploading).
+export function pickRelease(releases, { channel = 'stable', install = null, arch = process.arch } = {}) {
+  let best = null;
+  for (const rel of releases) {
+    const version = parseTag(rel?.tag_name);
+    if (!version || rel.draft) continue;
+    if (channel !== 'beta' && (rel.prerelease || isBeta(version.web))) continue;
+    if (channel === 'beta' && install && !pickAsset(rel.assets ?? [], install, arch)) continue;
+    if (!best || isNewer(rel.tag_name, best.tag_name)) best = rel;
+  }
+  return best;
 }
 
 // How this copy was installed: decides which release file replaces it and how
@@ -65,43 +69,70 @@ export function pickAsset(assets, { kind }, arch = process.arch) {
 const sh = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
 const has = (cmd) => spawnSync('sh', ['-c', `command -v ${cmd}`], { stdio: 'ignore' }).status === 0;
 
-export function createUpdater({ work, headless = false, quitBridge = () => {}, notify = () => {} }) {
+// channel: the saved choice; saveChannel stores a new one
+export function createUpdater({ work, headless = false, quitBridge = () => {}, notify = () => {}, channel, saveChannel = () => {} }) {
   const REPO = process.env.RR_UPDATE_REPO ?? 'vedranius/rapidraw-web';
   const current = process.env.RR_TAG ?? null;
   const install = current ? installKind() : null;
   const dir = path.join(path.dirname(work), 'rrweb-updates'); // next to RR_WORK, which remote.mjs manages
-  const state = { current, latest: null, available: false, notes: '', url: null, publishedAt: null,
-    canInstall: false, phase: 'idle', progress: 0, error: null, manual: null, checkedAt: 0 };
+  const forced = process.env.RR_UPDATE_CHANNEL?.trim().toLowerCase() || null;
+  const locked = CHANNELS.includes(forced);
+  if (forced && !locked) console.warn(`[update] RR_UPDATE_CHANNEL="${forced}" is ignored: use ${CHANNELS.join(' or ')}`);
+  const none = { latest: null, available: false, notes: '', url: null, publishedAt: null, canInstall: false,
+    phase: 'idle', progress: 0, error: null, manual: null, checkError: null, checkedAt: 0 };
+  const state = { current, enabled: !!current && !process.env.RR_NO_UPDATE, ...none,
+    channel: locked ? forced : CHANNELS.includes(channel) ? channel : 'stable', channelLocked: locked };
   let asset = null;
   let checking = null;
 
   const view = () => ({ ...state });
+  const busy = () => ['downloading', 'installing', 'restarting'].includes(state.phase);
   const set = (patch) => { Object.assign(state, patch); notify(view()); };
 
   async function check(force = false) {
     if (process.env.RR_NO_UPDATE || !current) return view();
     if (!force && Date.now() - state.checkedAt < 30 * 60000) return view();
-    checking ??= (async () => {
+    if (checking) return checking;
+    const asked = state.channel;
+    const mine = checking = (async () => {
       try {
-        const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+        const r = await fetch(`https://api.github.com/repos/${REPO}/releases${asked === 'beta' ? '?per_page=30' : '/latest'}`, {
           headers: { accept: 'application/vnd.github+json', 'user-agent': 'rapidraw-web-updater' },
           signal: AbortSignal.timeout(10000),
         });
         if (!r.ok) throw new Error(`GitHub: HTTP ${r.status}`);
-        const rel = await r.json();
-        asset = install ? pickAsset(rel.assets ?? [], install) : null;
-        const available = isNewer(rel.tag_name, current);
-        set({ latest: rel.tag_name, available, notes: String(rel.body ?? '').slice(0, 20000), url: rel.html_url,
-          publishedAt: rel.published_at, canInstall: available && !!asset, checkedAt: Date.now(),
+        const body = await r.json();
+        if (state.channel !== asked) return view(); // switched meanwhile: that check has its own answer
+        const rel = pickRelease([body].flat(), { channel: asked, install });
+        asset = install && rel ? pickAsset(rel.assets ?? [], install) : null;
+        const available = !!rel && isNewer(rel.tag_name, current);
+        set({ latest: rel?.tag_name ?? null, available, notes: String(rel?.body ?? '').slice(0, 20000), url: rel?.html_url ?? null,
+          publishedAt: rel?.published_at ?? null, canInstall: available && !!asset, checkedAt: Date.now(), checkError: null,
           error: state.phase === 'error' ? state.error : null });
         if (available) console.log(`[update] ${rel.tag_name} is available (this is ${current})`);
       } catch (e) {
-        state.checkedAt = Date.now() - 25 * 60000; // try again in ~5 min
         console.warn(`[update] check failed: ${e.message}`);
-      } finally { checking = null; }
+        if (state.channel !== asked) return view();
+        state.checkedAt = Date.now() - 25 * 60000; // try again in ~5 min
+        state.checkError = e.message;
+      } finally { if (checking === mine) checking = null; }
       return view();
     })();
-    return checking;
+    return mine;
+  }
+
+  // Switching forgets the release found on the other channel, so a beta is not offered any more after going back to
+  // stable. An installed beta stays until a stable release is newer (isNewer): never a downgrade.
+  async function setChannel(next) {
+    if (!CHANNELS.includes(next)) throw new Error(`unknown update channel: ${next}`);
+    if (locked && next !== state.channel) throw new Error('the update channel is set by RR_UPDATE_CHANNEL on the server');
+    if (busy()) throw new Error('an update is being installed');
+    if (next === state.channel) return view();
+    saveChannel(next);
+    checking = null;
+    asset = null;
+    set({ ...none, channel: next });
+    return check(true);
   }
 
   async function download() {
@@ -159,7 +190,7 @@ export function createUpdater({ work, headless = false, quitBridge = () => {}, n
 
   async function apply() {
     if (!state.canInstall || !asset || !install) throw new Error('no update to install');
-    if (['downloading', 'installing', 'restarting'].includes(state.phase)) return view();
+    if (busy()) return view();
     set({ phase: 'downloading', progress: 0, error: null, manual: null });
     (async () => {
       try {
@@ -229,5 +260,5 @@ export function createUpdater({ work, headless = false, quitBridge = () => {}, n
     setTimeout(() => check(true), 15000).unref(); // not while RapidRAW is still starting
     setInterval(() => check(true), 6 * 3600000).unref();
   }
-  return { check, apply, view, install };
+  return { check, apply, view, install, setChannel };
 }

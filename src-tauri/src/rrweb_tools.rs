@@ -357,9 +357,39 @@ pub async fn rrweb_health() -> Result<Health, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// PNG of a mask for the sidecar. Upstream's encoder setting is the fastest one; masks are mostly flat, so the
+/// default level makes them about four times smaller for ~0.1 s, and sidecars with AI masks were megabytes.
+pub fn compact_png(mask: &image::GrayImage) -> Result<Vec<u8>, String> {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    let mut png = Vec::with_capacity(32768);
+    mask.write_with_encoder(PngEncoder::new_with_quality(
+        &mut png,
+        CompressionType::Default,
+        FilterType::Adaptive,
+    ))
+    .map_err(|e| e.to_string())?;
+    Ok(png)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_masks_are_lossless_and_smaller() {
+        let mask = image::GrayImage::from_fn(1600, 1200, |x, y| {
+            let edge = 400.0 + 40.0 * (x as f32 / 37.0).sin() + ((x * 7919) % 13) as f32;
+            image::Luma([((edge - y as f32) * 12.0 + 128.0).clamp(0.0, 255.0) as u8])
+        });
+        let compact = compact_png(&mask).unwrap();
+        let fast = crate::ai::commands::encode_png(&mask).unwrap();
+        println!("fast {} compact {}", fast.len(), compact.len());
+        assert_eq!(
+            image::load_from_memory(&compact).unwrap().into_luma8(),
+            mask
+        );
+        assert!(compact.len() * 2 < fast.len());
+    }
     use image::{Rgb, RgbImage};
 
     // deterministic pseudo-random noise, roughly gaussian (sum of uniforms)

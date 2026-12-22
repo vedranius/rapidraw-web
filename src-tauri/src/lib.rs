@@ -38,6 +38,8 @@ mod prompt_ai;
 mod prompt_style;
 mod render;
 mod retouch;
+mod rrweb_aesthetic;
+mod rrweb_erase;
 mod rrweb_tools;
 mod style_profile;
 mod video;
@@ -451,6 +453,24 @@ pub fn run() {
                     );
                 }
 
+                #[cfg(target_os = "linux")]
+                {
+                    let app_handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        use tokio::signal::unix::{SignalKind, signal};
+
+                        if let (Ok(mut terminate), Ok(mut interrupt)) =
+                            (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
+                        {
+                            tokio::select! {
+                                _ = terminate.recv() => {}
+                                _ = interrupt.recv() => {}
+                            }
+                            app_handle.exit(0);
+                        }
+                    });
+                }
+
                 let scale = window.scale_factor().unwrap_or(1.0);
                 let default_w = (1280.0 * scale) as u32;
                 let default_h = (720.0 * scale) as u32;
@@ -716,6 +736,7 @@ pub fn run() {
             rrweb_tools::rrweb_measure_images,
             rrweb_tools::rrweb_resolve_ai,
             rrweb_tools::rrweb_health,
+            rrweb_erase::rrweb_erase,
             ai::jobs::get_pending_ai_paths,
             ai::jobs::pause_ai_jobs,
             ai::jobs::resume_ai_jobs,
@@ -959,6 +980,7 @@ pub fn run() {
             video::ai_masks::video_ai_masks_ready,
             video::ai_maps::video_clip_maps,
             video::ai_maps::video_clip_maps_stop,
+            video::ai_maps::video_prepare_scene,
             video::ai_maps::video_depth_preview,
 
         ])
@@ -970,8 +992,10 @@ pub fn run() {
                 tauri::RunEvent::Opened { urls } => open_paths(
                     app_handle,
                     urls.iter()
-                        .filter_map(|url| url.to_file_path().ok())
-                        .filter_map(|path| path.to_str().map(str::to_string))
+                        .filter_map(|url| match url.scheme() {
+                            "file" => url.to_file_path().ok()?.to_str().map(str::to_string),
+                            _ => Some(url.to_string()),
+                        })
                         .collect(),
                 ),
                 tauri::RunEvent::ExitRequested { api, code, .. } => {
