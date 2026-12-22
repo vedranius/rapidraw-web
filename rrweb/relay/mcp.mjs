@@ -25,7 +25,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createJobs, Busy } from './jobs.mjs';
-import { createProcessor, MODES, aiMaskContainer, isoOf as isoOfExif } from './process.mjs';
+import { createProcessor, checkArea, MODES, aiMaskContainer, isoOf as isoOfExif } from './process.mjs';
 import { aiConfig, ask, reviewImages } from './vision.mjs';
 import { createLearning, sceneOf } from './learning.mjs';
 import { createApps } from './apps.mjs';
@@ -240,6 +240,7 @@ export function maskDefaults(defaults) {
   return out;
 }
 
+const AESTHETIC = ['off', 'general', 'concert', 'portrait', 'sport', 'landscape'];
 export const TOOLS = [
   { name: 'rapidraw_status', title: 'RapidRAW status',
     description: 'Is RapidRAW running, which photo library, is a RapidRAW Web tab open (needed by rapidraw_run), which photo is open and selected. Call this first.',
@@ -305,6 +306,14 @@ export const TOOLS = [
       patch: { type: 'object', description: 'Local adjustments of the mask, e.g. {exposure: 0.35, shadows: 15}' }, parts: { type: 'array', items: { type: 'string' }, description: 'Face parts (default faceSkin)' },
       prompt: { type: 'string', description: 'Text masks: what to select' }, grow: { type: 'number' }, feather: { type: 'number' } }, ['paths', 'type']),
     annotations: { destructiveHint: false } },
+  { name: 'rapidraw_erase', title: 'Quick Erase (headless job)',
+    description: 'Removes things from one photo (a photographer\'s hand, a phone, a mic stand, a sign, a spot) and fills the place from its surroundings, like Quick Erase in the editor, without a browser tab. Look at rapidraw_preview first and give each thing as a rect [left, top, right, bottom] or polygon in fractions 0..1 of that preview image. mode "object" (default) finds the object in the rect and erases all of it, so draw the rect around the whole object, not through it; "area" erases exactly the given area. Areas are erased one after another. Check the result with rapidraw_preview; if something is left, erase the rest in a second call. remove takes earlier erasures away again: their ids, or ["all"]. Background job (about 10-60 s per area on the CPU; the first use downloads the models): returns a jobId, undo with rapidraw_job. The result is invented content: do not use it to change what a news or documentary photo shows without telling the user.',
+    inputSchema: obj({ path: str('Absolute path of the photo'),
+      areas: { type: 'array', maxItems: 12, items: obj({ rect: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, minItems: 4, maxItems: 4 },
+        polygon: { type: 'array', items: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, minItems: 2, maxItems: 2 }, minItems: 3 },
+        mode: { enum: ['object', 'area'], default: 'object' }, grow: { type: 'number', minimum: -100, maximum: 200, description: 'Object mode: how far past the object to erase (default 150)' }, name: { type: 'string' } }) },
+      remove: { type: 'array', items: { type: 'string' }, description: 'Ids of erasures to take away, or ["all"]' } }, ['path']),
+    annotations: { destructiveHint: false } },
   { name: 'rapidraw_job', title: 'Follow a job',
     description: 'Status of a background job (state, done/total, current photo, ETA, results, problems found by the automatic check), or: wait (blocks up to "seconds", max 50, then returns the status), cancel, resume (an interrupted, failed or cancelled job continues with the photos it had not finished), undo (restores the edits a rapidraw_process job changed), list (recent jobs).',
     inputSchema: obj({ jobId: { type: 'string' }, action: { enum: ['status', 'wait', 'cancel', 'resume', 'undo', 'list'], default: 'status' },
@@ -328,6 +337,7 @@ export const TOOLS = [
       keepClosedEyes: { type: 'boolean', default: false, description: 'Keep frames where a main face has closed eyes' },
       similarity: { enum: ['low', 'medium', 'high'], default: 'medium', description: 'How alike frames must be to count as one burst (high groups more)' },
       blur: { enum: ['low', 'medium', 'high'], default: 'medium', description: 'How strict the soft-frame check is (high flags more)' },
+      aesthetic: { enum: AESTHETIC, default: 'off', description: 'Also judge the picture itself with a local CLIP model, by kind of shoot (portrait includes weddings): prefers clean, well lit frames over ones blocked by hands or heads, seen from behind, murky or empty. A nudge on top of the technical score, for the best frame of a burst and the order; soft and closed-eyes frames still lose. It cannot compare two good expressions: use rapidraw_ai_review for that. Adds roughly 0.1-0.3 s per photo; the first use downloads the model (about 600 MB)' },
     }), annotations: { readOnlyHint: true } },
   { name: 'rapidraw_set_library', title: 'Flag, rate, label, tag',
     description: 'Sets the pick/reject flag, star rating, colour label and/or adds or removes tags on photos. Works without an open tab. includePairs also marks the other files of the same shot (DSCF1234.RAF and DSCF1234.JPG).',
@@ -623,6 +633,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
   function submit(opts) {
     try { return jobs.submit(opts); } catch (e) { if (e instanceof Busy) throw Object.assign(new Error(e.message), { retryAfter: e.retryAfter }); throw e; }
   }
+  const runErase = async (ctx, spec) => { await snapshot(ctx, spec.paths); return proc.erase(ctx, spec); };
   const exportOpts = (e) => ({ ...e, format: e.format ?? 'jpeg' });
 
   const handlers = {
@@ -644,7 +655,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         skills: allSkills().length,
         studio: 'rapidraw_studio makes finished creative concert pictures (beams, sparks, prism, 3D title...) with PhotoCraft, GIMP and Blender; rapidraw_apps shows what is installed.',
         learning: learning.stats(),
-        hint: 'Every tool works without a browser tab except rapidraw_run/rapidraw_undo. Long work (rapidraw_process, rapidraw_export, rapidraw_ai_mask, rapidraw_analyze, rapidraw_ai_review) returns a jobId.' });
+        hint: 'Every tool works without a browser tab except rapidraw_run/rapidraw_undo. Long work (rapidraw_process, rapidraw_export, rapidraw_ai_mask, rapidraw_erase, rapidraw_analyze, rapidraw_ai_review) returns a jobId.' });
     },
     async rapidraw_list_images({ folder, recursive, offset = 0, limit = 100, pathsOnly, ...filter }) {
       const dir = folder || library();
@@ -731,6 +742,14 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         runner: async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); } });
       return accepted(job, { undo: `rapidraw_job {jobId: "${job.id}", action: "undo"}` });
     },
+    async rapidraw_erase({ path: p, areas = [], remove = [] }) {
+      await checkPath(p);
+      if (!areas.length && !remove.length) throw new Error('Pass areas to erase or remove');
+      areas.forEach(checkArea); // now, not in the job
+      const spec = { paths: [p], areas, remove, done: [] };
+      const job = submit({ kind: 'erase', title: `Quick Erase on ${path.basename(p)}`, total: Math.max(1, areas.length), spec, runner: (ctx) => runErase(ctx, spec) });
+      return accepted(job, { undo: `rapidraw_job {jobId: "${job.id}", action: "undo"}` });
+    },
     async rapidraw_job({ jobId, action = 'status', seconds = 45, full }) {
       if (action === 'list') return text({ jobs: jobs.list() });
       if (!jobId) throw new Error('Pass jobId (rapidraw_job {action: "list"} lists the recent jobs)');
@@ -743,7 +762,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         const spec = job.spec;
         const left = (job.kind === 'studio' ? job.total : spec.paths.length) - (spec.done?.length ?? 0);
         const runner = job.kind === 'studio' ? (ctx) => runStudio(ctx, spec) : job.kind === 'analyze' ? (ctx) => proc.analyze(ctx, { ...spec, paths: spec.paths.filter((p) => !(spec.done ?? []).includes(p)) })
-          : job.kind === 'review' ? null
+          : job.kind === 'erase' ? (ctx) => runErase(ctx, spec) : job.kind === 'review' ? null
             : async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); };
         if (!runner) throw new Error('A review cannot be resumed; start it again with the photos it had not reviewed');
         const next = submit({ kind: job.kind, title: `${job.title} (resumed)`, total: job.kind === 'studio' ? job.total : spec.paths.length, spec, runner });
@@ -844,7 +863,8 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       } });
       return accepted(job, { model: cfg.models.plan, billing: cfg.billing });
     },
-    async rapidraw_rank({ folder, recursive, paths, top = 50, keepDuplicates, keepSoft, keepClosedEyes, similarity = 'medium', blur = 'medium' }) {
+    async rapidraw_rank({ folder, recursive, paths, top = 50, keepDuplicates, keepSoft, keepClosedEyes, similarity = 'medium', blur = 'medium', aesthetic = 'off' }) {
+      if (!AESTHETIC.includes(aesthetic)) throw new Error(`aesthetic must be one of ${AESTHETIC.join(', ')}`);
       let list = paths;
       if (!list?.length) {
         const dir = folder || library();
@@ -857,7 +877,8 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       const t0 = Date.now();
       const level = (v) => (['low', 'medium', 'high'].includes(v) ? v : 'medium');
       const r = await bridge('cull_images', { paths: list, protectedPaths: [],
-        settings: { groupSimilar: true, similarity: level(similarity), filterBlurry: true, blur: level(blur), detectClosedEyes: true, includeScores: true } });
+        settings: { groupSimilar: true, similarity: level(similarity), filterBlurry: true, blur: level(blur), detectClosedEyes: true, includeScores: true,
+          ...(aesthetic === 'off' ? {} : { aesthetic }) } });
       const scores = r?.scores ?? [];
       if (!scores.length && list.length) throw new Error('This RapidRAW bridge is too old to return culling scores; update RapidRAW Web.');
       // similarGroups: one array per burst, best frame first (RapidRAW 1.7.2+)
@@ -867,6 +888,8 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       if (!keepDuplicates) for (const g of groups) for (const d of g.slice(1)) drop.add(d.path);
       if (!keepSoft) for (const b of r.blurryImages ?? []) drop.add(b.path);
       if (!keepClosedEyes) for (const c of r.closedEyes ?? []) drop.add(c.path);
+      const aestheticNote = r.aestheticNote ?? (aesthetic !== 'off' && !scores.some((x) => typeof x.aesthetic === 'number')
+        ? 'This RapidRAW has no aesthetic scoring, ranked by technical quality only; update RapidRAW Web.' : undefined);
       const score = (x) => x.qualityScore ?? x.aiScore ?? 0;
       const best = scores.filter((x) => !drop.has(x.path)).sort((a, b) => score(b) - score(a)).slice(0, top);
       let exif = {};
@@ -876,8 +899,8 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       return text({
         analysed: scores.length, failed: r.failedPaths?.length ?? 0, droppedDuplicates: keepDuplicates ? 0 : dups,
         droppedSoft: keepSoft ? 0 : (r.blurryImages?.length ?? 0), droppedClosedEyes: keepClosedEyes ? 0 : (r.closedEyes?.length ?? 0),
-        seconds: Math.round((Date.now() - t0) / 1000),
-        best: best.map((x, i) => ({ rank: i + 1, path: x.path, score: r2(score(x)), iso: iso(x.path), sharpness: r2(x.sharpness ?? x.sharpnessMetric),
+        seconds: Math.round((Date.now() - t0) / 1000), aestheticNote,
+        best: best.map((x, i) => ({ rank: i + 1, path: x.path, score: r2(score(x)), aesthetic: r2(x.aesthetic), technical: r2(x.technicalScore), iso: iso(x.path), sharpness: r2(x.sharpness ?? x.sharpnessMetric),
           exposure: r2(x.exposure ?? x.exposureMetric), eyesClosed: x.eyesClosed || undefined })),
       });
     },

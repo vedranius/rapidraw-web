@@ -607,7 +607,9 @@ export async function executeAgentStep(
       if (tool === 'photo.ai-lens-blur') {
         patch.lensBlurEnabled = true;
         if (!state.adjustments.lensBlurDepthMap) {
-          patch.lensBlurDepthMap = await invoke<string>('generate_full_image_depth_map');
+          patch.lensBlurDepthMap = await invoke<string>('generate_full_image_depth_map', {
+            jsAdjustments: state.adjustments,
+          });
         }
         if (params.amount !== undefined) patch.lensBlurAmount = Number(params.amount);
         if (params.shape) patch.lensBlurShape = params.shape;
@@ -616,7 +618,9 @@ export async function executeAgentStep(
       } else if (tool === 'photo.ai-relight') {
         patch.relightEnabled = true;
         if (!state.adjustments.relightNormalMap) {
-          patch.relightNormalMap = await invoke<string>('generate_relight_normal_map');
+          patch.relightNormalMap = await invoke<string>('generate_relight_normal_map', {
+            jsAdjustments: state.adjustments,
+          });
         }
         if (params.ambient !== undefined) patch.relightAmbient = Number(params.ambient);
         if (params.softness !== undefined) patch.relightSoftness = Number(params.softness);
@@ -624,7 +628,9 @@ export async function executeAgentStep(
       } else {
         patch.fogEnabled = true;
         if (!state.adjustments.fogDepthMap) {
-          patch.fogDepthMap = await invoke<string>('generate_full_image_depth_map');
+          patch.fogDepthMap = await invoke<string>('generate_full_image_depth_map', {
+            jsAdjustments: state.adjustments,
+          });
         }
         if (params.amount !== undefined) patch.fogAmount = Number(params.amount);
         if (params.start !== undefined) patch.fogStart = Number(params.start);
@@ -692,16 +698,8 @@ export async function executeAgentStep(
 
     case 'photo.negative': {
       const paths = pathsFrom(params, hooks);
-      const saved: string[] = await invoke('convert_negatives', {
-        paths,
-        params: { red_weight: 1, green_weight: 1, blue_weight: 1, exposure: 0, contrast: 1 },
-      });
-      await hooks.refreshLibrary();
-      if (saved[0]) {
-        hooks.selectImage(saved[0]);
-        await waitForSelectedSoft(saved[0]);
-      }
-      return { tool, ok: true, message: `Converted ${saved.length} negative(s).`, data: { saved } };
+      const message = await applySettingsPatch({ negativeConversionEnabled: true }, paths);
+      return { tool, ok: true, message: `Negative conversion enabled. ${message}`, data: { paths } };
     }
 
     case 'photo.style-profile': {

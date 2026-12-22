@@ -1132,6 +1132,7 @@ fn run_jobs(
                     app_handle,
                     *map,
                     &source_image,
+                    path,
                     source_id,
                 ))
                 .map(|reference| results.maps.push((*map, reference)))

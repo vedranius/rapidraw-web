@@ -46,7 +46,11 @@ export interface AppNavigationProps {
 let exifLoadGeneration = 0;
 let imageSelectGeneration = 0;
 
-const loadExifForImages = async (files: ImageFile[], sortKey: string, setLibrary: (updater: any) => void) => {
+const loadExifForImages = async (
+  files: ImageFile[],
+  sortKey: string,
+  setLibrary: ReturnType<typeof useLibraryStore.getState>['setLibrary'],
+) => {
   const exifSortKeys = ['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length'];
   const isExifSortActive = exifSortKeys.includes(sortKey);
   const generation = ++exifLoadGeneration;
@@ -68,7 +72,21 @@ const loadExifForImages = async (files: ImageFile[], sortKey: string, setLibrary
     );
     if (generation !== exifLoadGeneration) return;
   }
-  setLibrary({ imageList: files, exifByPath: knownExif, exifSortValues: knownSortValues });
+  const listed = new Set(files.map((file) => file.path));
+  const editing = useEditorStore.getState().selectedImage?.path;
+  if (editing) listed.add(editing);
+  const keep = (path: string | null) => (path && listed.has(path) ? path : null);
+  setLibrary((state) => {
+    const selected = state.multiSelectedPaths.filter((path) => listed.has(path));
+    return {
+      imageList: files,
+      exifByPath: knownExif,
+      exifSortValues: knownSortValues,
+      multiSelectedPaths: selected.length === state.multiSelectedPaths.length ? state.multiSelectedPaths : selected,
+      libraryActivePath: keep(state.libraryActivePath),
+      selectionAnchorPath: keep(state.selectionAnchorPath),
+    };
+  });
 };
 
 export function useAppNavigation({ refs }: AppNavigationProps) {
@@ -161,7 +179,7 @@ export function useAppNavigation({ refs }: AppNavigationProps) {
   const handleImageSelect = useCallback(
     async (path: string, openInEditor: boolean = true) => {
       if (openInEditor && findImage(useLibraryStore.getState().imageList, path)?.is_offline) {
-        toast.info(i18n.t('library.navigator.photoOffline'));
+        toast.info(i18n.t('library.navigator.fileOffline'));
         return;
       }
       if (routeLibraryOpen(path, openInEditor)) return;

@@ -3,6 +3,8 @@
     "basic": {
       "blacks": "Negros",
       "brightness": "Brillo",
+      "cameraMatch": "Igualar cámara",
+      "cameraMatchDesc": "Usa el brillo y los colores del JPEG de la cámara",
       "contrast": "Contraste",
       "exposure": "Exposición",
       "highlights": "Iluminaciones",
@@ -279,11 +281,13 @@
     "albums": {
       "alreadyAtRoot": "Ya está en la raíz",
       "alreadyHere": "Ya está aquí",
+      "current": "{{name}} (actual)",
       "deleteAlbum": "Eliminar álbum",
       "deleteGroup": "Eliminar grupo",
       "moveHere": "Mover aquí",
       "moveTo": "Mover a...",
       "newAlbum": "Nuevo álbum",
+      "newAlbumOrGroup": "Nuevo álbum o grupo",
       "newGroup": "Nuevo grupo",
       "renameAlbum": "Renombrar álbum",
       "renameGroup": "Renombrar grupo",
@@ -919,7 +923,13 @@
         "eraser": "Borrador",
         "feather": "Desvanecimiento de pincel",
         "flow": "Flujo",
-        "size": "Tamaño de pincel"
+        "flowTooltip": "Construye la máscara gradualmente con cada trazo",
+        "mode": "Modo",
+        "normal": "Normal",
+        "normalTooltip": "Pinta la máscara con toda su intensidad",
+        "size": "Tamaño de pincel",
+        "smart": "Smart",
+        "smartTooltip": "Selecciona solo las zonas parecidas a las que pintas"
       },
       "comingSoon": "Próximamente",
       "depthRange": {
@@ -938,7 +948,8 @@
         "grow": "Expandir",
         "tolerance": "Tolerancia",
         "roundness": "Redondez",
-        "points": "Trazado"
+        "points": "Trazado",
+        "flow": "Flujo"
       },
       "patches": {
         "copyName": "{{name}} Copia",
@@ -2093,6 +2104,8 @@
       "cancelJob": "Cancelar",
       "failed": "No se pudo completar: {{err}}",
       "cantMoveFolder": "No se puede mover {{name}} ahí",
+      "alreadyInAlbum": "Ya está en {{name}}",
+      "fileOffline": "Este archivo está sin conexión.",
       "photoOffline": "Esta foto está sin conexión."
     },
     "duplicates": {
@@ -2160,7 +2173,7 @@
       "linear": "Lineal",
       "liquify": "Licuar",
       "luminance": "Luminancia",
-      "matchBrush": "Pincel de coincidencia",
+      "matchBrush": "Pincel inteligente",
       "others": "Otros",
       "quickErase": "Borrado rápido",
       "quickEraser": "Borrador rápido",
@@ -2867,6 +2880,7 @@
     },
     "keybinds": {
       "actions": {
+        "add_to_target_album": "Añadir al álbum de destino",
         "auto_straighten": "Enderezar automáticamente",
         "brush_size_down": "Reducir tamaño del pincel",
         "brush_size_up": "Aumentar tamaño del pincel",
@@ -2980,6 +2994,7 @@
         "video_export_frame": "Exportar fotograma",
         "video_copy_adjustments": "Copiar ajustes",
         "video_paste_adjustments": "Pegar ajustes en la selección",
+        "video_paste_properties": "Pegar propiedades en la selección",
         "video_freeze_frame": "Congelar fotograma en el cabezal de reproducción",
         "video_insert": "Insertar medio activo en el cabezal de reproducción",
         "video_overwrite": "Sobrescribir con medio activo en el cabezal de reproducción",
@@ -3091,6 +3106,8 @@
           "description": "Ejecuta máscaras, etiquetado y reemplazo generativo simple en este equipo.",
           "gpuAcceleration": "Aceleración por GPU",
           "gpuAccelerationDesc": "Ejecuta la reducción de ruido, las máscaras, los mapas de profundidad y el etiquetado en la tarjeta gráfica. Desactívala si las funciones de IA fallan o dan resultados incorrectos.",
+          "objectRemoval": "Eliminación de objetos con IA",
+          "objectRemovalDesc": "El borrado rápido y el inpainting básico también eliminan sombras y reflejos y reconstruyen un fondo más realista. Descarga 2,7 GB en el primer uso y funciona mejor con al menos 8 GB de memoria gráfica.",
           "title": "IA integrada",
           "gpuAccelerationLabel": "Usar la GPU para los modelos de IA",
           "feature1": "Enmascaramiento de IA (Sujeto, Cielo, Primer plano)",
@@ -3146,6 +3163,8 @@
         "autoLensCorrectionDesc": "Corrige la distorsión, la aberración cromática y el viñeteado con el perfil de lente de los metadatos de cada foto.",
         "cameraDefaults": "Valores predeterminados por cámara",
         "cameraDefaultsDesc": "Las fotos de estas cámaras usan su propio ajuste preestablecido; las demás cámaras usan el predeterminado.",
+        "cameraMatch": "Igualar el aspecto de la cámara",
+        "cameraMatchDesc": "Los archivos RAW sin editar parten del brillo y los colores del JPEG que la cámara incrustó en ellos.",
         "cameraPresetMissing": "El ajuste preestablecido elegido se eliminó, así que esta cámara usa el predeterminado.",
         "description": "Con valores predeterminados, las miniaturas RAW se renderizan en lugar de usar las vistas previas incrustadas, por lo que al principio cargan más despacio.",
         "lensCorrection": "Corrección automática de lente",
@@ -3311,7 +3330,7 @@
       "amount": "Cantidad",
       "clearCustomTooltip": "Vaciar lista de palabras clave de IA",
       "customList": "Lista personalizada de palabras clave de IA",
-      "customListDesc": "Si se define, las sugerencias de palabras clave con IA solo usan estas palabras clave en lugar de la lista integrada. Solo en inglés.",
+      "customListDesc": "Las sugerencias de palabras clave con IA también tienen en cuenta estas palabras clave, además de la lista integrada. Solo en inglés.",
       "noCustomTags": "Sin palabras clave de IA personalizadas, se usa la lista integrada",
       "removeCustomTooltip": "Quitar palabra clave \"{{tag}}\"",
       "title": "Palabras clave",
@@ -3358,7 +3377,8 @@
         "you": "Por usar y apoyar RapidRAW. Tu interés mantiene vivo y en evolución este proyecto.",
         "youLabel": "Tú",
         "deepfilternet": "Por el modelo de mejora de voz que separa las voces del ruido de fondo en el audio de los vídeos (MIT/Apache-2.0).",
-        "demucs": "Por el modelo Hybrid Transformer Demucs que separa la música en batería, bajo, voces y otros instrumentos (MIT)."
+        "demucs": "Por el modelo Hybrid Transformer Demucs que separa la música en batería, bajo, voces y otros instrumentos (MIT).",
+        "depthAnything3": "Por el modelo de profundidad monocular detrás de las normales de superficie del efecto Relight y de la Cámara 3D de Ken Burns (Apache-2.0)."
       },
       "title": "Agradecimientos especiales"
     },
@@ -3996,7 +4016,8 @@
         "beats": "Detección de beats",
         "upload": "Subida a Immich",
         "voice": "Separación de voz",
-        "instruments": "Separación de instrumentos"
+        "instruments": "Separación de instrumentos",
+        "scene": "Escena 3D"
       }
     },
     "keyframes": {
@@ -4195,6 +4216,8 @@
       "missing": "No encontrado",
       "nextFrame": "Siguiente fotograma",
       "paste": "Pegar",
+      "pasteAllProperties": "Todas",
+      "pasteProperties": "Pegar propiedades",
       "playInToOut": "Reproducir de entrada a salida",
       "playbackSettings": "Calidad de reproducción",
       "previousFrame": "Fotograma anterior",
@@ -4382,7 +4405,24 @@
       "mixed": "Mixto",
       "beatsFailed": "No se pudieron encontrar los beats.",
       "noBeats": "No se encontraron beats.",
-      "customLayout": "Diseño personalizado"
+      "customLayout": "Diseño personalizado",
+      "camera": {
+        "title": "Cámara 3D",
+        "moves": {
+          "pushIn": "Acercar",
+          "pullOut": "Alejar",
+          "orbitLeft": "Órbita a la izquierda",
+          "orbitRight": "Órbita a la derecha",
+          "rise": "Elevar",
+          "swoop": "Arco",
+          "vertigo": "Vértigo",
+          "float": "Flotar"
+        },
+        "push": "Avance",
+        "zoom": "Zoom",
+        "parallax": "Paralaje",
+        "pivot": "Pivote"
+      }
     },
     "presets": {
       "applyToSelection": "Aplicar a los clips seleccionados"

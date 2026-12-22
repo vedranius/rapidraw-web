@@ -3,6 +3,8 @@
     "basic": {
       "blacks": "Schwarz",
       "brightness": "Helligkeit",
+      "cameraMatch": "Wie Kamera",
+      "cameraMatchDesc": "Verwendet Helligkeit und Farben des kameraeigenen JPEGs",
       "contrast": "Kontrast",
       "exposure": "Belichtung",
       "highlights": "Lichter",
@@ -279,11 +281,13 @@
     "albums": {
       "alreadyAtRoot": "Bereits im Stammverzeichnis",
       "alreadyHere": "Bereits hier",
+      "current": "{{name}} (Aktuell)",
       "deleteAlbum": "Album löschen",
       "deleteGroup": "Gruppe löschen",
       "moveHere": "Hierher verschieben",
       "moveTo": "Verschieben nach...",
       "newAlbum": "Neues Album",
+      "newAlbumOrGroup": "Neues Album oder neue Gruppe",
       "newGroup": "Neue Gruppe",
       "renameAlbum": "Album umbenennen",
       "renameGroup": "Gruppe umbenennen",
@@ -870,7 +874,13 @@
         "eraser": "Radierer",
         "feather": "Weiche Kante",
         "flow": "Fluss",
-        "size": "Pinselgröße"
+        "flowTooltip": "Baut die Maske mit jedem Strich schrittweise auf",
+        "mode": "Modus",
+        "normal": "Normal",
+        "normalTooltip": "Malt die Maske mit voller Stärke",
+        "size": "Pinselgröße",
+        "smart": "Smart",
+        "smartTooltip": "Wählt nur Bereiche aus, die den übermalten ähneln"
       },
       "comingSoon": "Demnächst",
       "depthRange": {
@@ -889,7 +899,8 @@
         "grow": "Erweitern",
         "tolerance": "Toleranz",
         "roundness": "Rundheit",
-        "points": "Pfad"
+        "points": "Pfad",
+        "flow": "Fluss"
       },
       "patches": {
         "copyName": "{{name}} Kopie",
@@ -2013,6 +2024,8 @@
       "cancelJob": "Abbrechen",
       "failed": "Konnte nicht abgeschlossen werden: {{err}}",
       "cantMoveFolder": "{{name}} kann nicht dorthin verschoben werden",
+      "alreadyInAlbum": "Bereits in {{name}}",
+      "fileOffline": "Diese Datei ist offline.",
       "photoOffline": "Dieses Foto ist offline."
     },
     "duplicates": {
@@ -2075,7 +2088,7 @@
       "linear": "Linear",
       "liquify": "Verflüssigen",
       "luminance": "Luminanz",
-      "matchBrush": "Abgleich-Pinsel",
+      "matchBrush": "Smart-Pinsel",
       "others": "Andere",
       "quickErase": "Schnelles Löschen",
       "quickEraser": "Schnell-Radierer",
@@ -2764,6 +2777,7 @@
     },
     "keybinds": {
       "actions": {
+        "add_to_target_album": "Zum Zielalbum hinzufügen",
         "auto_straighten": "Automatisch ausrichten",
         "brush_size_down": "Pinselgröße verringern",
         "brush_size_up": "Pinselgröße erhöhen",
@@ -2877,6 +2891,7 @@
         "video_export_frame": "Frame exportieren",
         "video_copy_adjustments": "Anpassungen kopieren",
         "video_paste_adjustments": "Anpassungen in Auswahl einfügen",
+        "video_paste_properties": "Eigenschaften in Auswahl einfügen",
         "video_freeze_frame": "Standbild an Abspielposition",
         "video_insert": "Fokussiertes Medium an Abspielposition einfügen",
         "video_overwrite": "An Abspielposition mit fokussiertem Medium überschreiben",
@@ -2988,6 +3003,8 @@
           "description": "Führt Masken, Tagging und einfaches generatives Ersetzen auf diesem Computer aus.",
           "gpuAcceleration": "GPU-Beschleunigung",
           "gpuAccelerationDesc": "Führt Entrauschen, Masken, Tiefenkarten und Tagging auf der Grafikkarte aus. Deaktiviere es, wenn KI-Funktionen abstürzen oder falsch aussehen.",
+          "objectRemoval": "KI-Objektentfernung",
+          "objectRemovalDesc": "Schnelles Löschen und einfaches Reparieren entfernen auch Schatten und Spiegelungen und bauen einen realistischeren Hintergrund auf. Lädt bei der ersten Nutzung 2,7 GB herunter und läuft am besten mit mindestens 8 GB Grafikspeicher.",
           "title": "Integrierte KI",
           "gpuAccelerationLabel": "GPU für KI-Modelle verwenden",
           "feature1": "KI-Maskierung (Motiv, Himmel, Vordergrund)",
@@ -3043,6 +3060,8 @@
         "autoLensCorrectionDesc": "Korrigiert Verzeichnung, chromatische Aberration und Vignettierung anhand des Objektivprofils in den Metadaten jedes Fotos.",
         "cameraDefaults": "Kameraspezifische Standardwerte",
         "cameraDefaultsDesc": "Fotos dieser Kameras erhalten ein eigenes Preset; andere Kameras verwenden das Standard-Preset.",
+        "cameraMatch": "Kamera-Look übernehmen",
+        "cameraMatchDesc": "Unbearbeitete RAW-Dateien starten mit Helligkeit und Farben des JPEGs, das die Kamera darin eingebettet hat.",
         "cameraPresetMissing": "Das gewählte Preset wurde gelöscht, daher verwendet diese Kamera das Standard-Preset.",
         "description": "Mit Standardwerten werden RAW-Miniaturen berechnet, statt eingebettete Vorschauen zu nutzen, und laden anfangs langsamer.",
         "lensCorrection": "Automatische Objektivkorrektur",
@@ -3208,7 +3227,7 @@
       "amount": "Betrag",
       "clearCustomTooltip": "KI-Stichwortliste leeren",
       "customList": "Eigene KI-Stichwortliste",
-      "customListDesc": "Wenn gesetzt, verwenden die KI-Stichwortvorschläge nur diese Stichwörter statt der integrierten Liste. Nur Englisch.",
+      "customListDesc": "KI-Stichwortvorschläge berücksichtigen diese Stichwörter zusätzlich zur integrierten Liste. Nur Englisch.",
       "noCustomTags": "Keine eigenen KI-Stichwörter, integrierte Liste wird verwendet",
       "removeCustomTooltip": "Stichwort \"{{tag}}\" entfernen",
       "title": "Stichwörter",
@@ -3254,7 +3273,8 @@
         "you": "Dafür, dass Sie RapidRAW nutzen. Ihr Interesse hält dieses Projekt am Leben.",
         "youLabel": "Ihnen",
         "deepfilternet": "Für das Sprachverbesserungsmodell, das Stimmen in Video-Audio von Hintergrundgeräuschen trennt (MIT/Apache-2.0).",
-        "demucs": "Für das Hybrid-Transformer-Demucs-Modell, das Musik in Schlagzeug, Bass, Gesang und andere Instrumente trennt (MIT)."
+        "demucs": "Für das Hybrid-Transformer-Demucs-Modell, das Musik in Schlagzeug, Bass, Gesang und andere Instrumente trennt (MIT).",
+        "depthAnything3": "Für das monokulare Tiefenmodell hinter den Oberflächennormalen des Effekts „Neu beleuchten“ und der 3D-Kamera von Ken Burns (Apache-2.0)."
       },
       "title": "Besonderer Dank"
     },
@@ -3878,7 +3898,8 @@
         "beats": "Beat-Erkennung",
         "upload": "Immich-Upload",
         "voice": "Stimmtrennung",
-        "instruments": "Instrumententrennung"
+        "instruments": "Instrumententrennung",
+        "scene": "3D-Szene"
       }
     },
     "keyframes": {
@@ -4075,6 +4096,8 @@
       "missing": "Fehlt",
       "nextFrame": "Nächster Frame",
       "paste": "Einfügen",
+      "pasteAllProperties": "Alle",
+      "pasteProperties": "Eigenschaften einfügen",
       "playInToOut": "Von In bis Out abspielen",
       "playbackSettings": "Wiedergabequalität",
       "previousFrame": "Vorheriger Frame",
@@ -4260,7 +4283,24 @@
       "mixed": "Gemischt",
       "beatsFailed": "Beats konnten nicht gefunden werden.",
       "noBeats": "Keine Beats gefunden.",
-      "customLayout": "Eigenes Layout"
+      "customLayout": "Eigenes Layout",
+      "camera": {
+        "title": "3D-Kamera",
+        "moves": {
+          "pushIn": "Hineinfahren",
+          "pullOut": "Herausfahren",
+          "orbitLeft": "Orbit links",
+          "orbitRight": "Orbit rechts",
+          "rise": "Aufsteigen",
+          "swoop": "Bogen",
+          "vertigo": "Vertigo",
+          "float": "Schweben"
+        },
+        "push": "Fahrt",
+        "zoom": "Zoom",
+        "parallax": "Parallaxe",
+        "pivot": "Drehpunkt"
+      }
     },
     "presets": {
       "applyToSelection": "Auf ausgewählte Clips anwenden"

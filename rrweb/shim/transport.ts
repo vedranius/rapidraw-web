@@ -33,6 +33,8 @@ let pingAt = 0;
 // last event received: after a reconnect the relay replays the ones missed meanwhile (relay.mjs: broadcast)
 let lastSeq = 0;
 let lastBoot = '';
+// the RapidRAW behind the relay (relay.mjs: backendId); another one means it restarted and has no photo open
+let backend = '';
 // connection state for the UI (rrweb/files/network.ts: badge "Reconnecting…")
 let online = true; // while the first connection opens, the badge doesn't report a break
 const stateFns = new Set<(online: boolean) => void>();
@@ -104,6 +106,12 @@ function connect() {
     const msg = JSON.parse(m.data);
     if (msg.channel !== undefined) {
       channelHandlers.get(msg.channel)?.(msg.data);
+      return;
+    }
+    if (msg.event === '__rr_backend') {
+      const restarted = backend !== '' && backend !== msg.payload.id;
+      backend = msg.payload.id;
+      if (restarted) emitLocal('__rr_backend_restarted');
       return;
     }
     if (msg.event !== undefined) {

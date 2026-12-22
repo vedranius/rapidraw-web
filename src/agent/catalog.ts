@@ -59,7 +59,7 @@ MASKS
 masks: Array<{id,name,opacity:0..100,visible:boolean,invert:boolean,subMasks:Array<{id,type,mode:"additive"|"subtractive"|"intersect",opacity,visible,invert,parameters}>,adjustments:MaskAdjustments}>
 MaskAdjustments are the same tone/colour/detail/effects keys without geometry.
 Prefer photo.ai-mask or photo.mask-adjust over hand-building masks.
-aiPatches: generative/inpainting patch definitions; do not fabricate.
+aiPatches: generative/inpainting patch definitions; do not fabricate (MCP clients: rapidraw_erase makes them).
 showClipping boolean is a viewer preference, not a look.
 `.trim();
 
@@ -292,7 +292,7 @@ export const AGENT_TOOL_CATALOG: AgentToolDefinition[] = [
     label: 'Convert negative',
     category: 'operations',
     description:
-      'Convert film negatives to positive with default film parameters and save a new TIFF. Only on scanned negatives.',
+      'Turn scanned film negatives into positives. Non-destructive: it sets negativeConversionEnabled, no new file is created. Only on scanned negatives.',
     params: '{ paths?: string[] }',
     requiresImage: true,
   },

@@ -157,18 +157,24 @@ allowed-tools: photo.inspect, photo.auto-tone, photo.histogram, photo.denoise,
 
 Ugrađeni skillovi (`src/agent/skills/`):
 
-| Skill            | Namjena                                          |
-| ---------------- | ------------------------------------------------ |
-| Concert Hero     | koncert/festival, zaštićena svjetla, topli stage |
-| Clean Portrait   | prirodna koža, mekana svjetla                    |
-| HDR Bracket      | prirodan HDR bez haloa                           |
-| Panorama         | šavovi, horizont, završna obrada                 |
-| Focus Stack      | makro/proizvod, fokus kroz cijeli kadar          |
-| High ISO Rescue  | denoise bez plastike                             |
-| Documentary Noir | crno-bijelo s čitljivim sjenama                  |
-| Editorial Colour | magazinski color grade                           |
-| Social Export    | krop i izvoz za mreže                            |
-| Cull Burst       | sadržajna selekcija serije                       |
+| Skill             | Namjena                                          |
+| ----------------- | ------------------------------------------------ |
+| Concert Hero      | koncert/festival, zaštićena svjetla, topli stage |
+| Clean Portrait    | prirodna koža, mekana svjetla                    |
+| HDR Bracket       | prirodan HDR bez haloa                           |
+| Panorama          | šavovi, horizont, završna obrada                 |
+| Focus Stack       | makro/proizvod, fokus kroz cijeli kadar          |
+| High ISO Rescue   | denoise bez plastike                             |
+| Documentary Noir  | crno-bijelo s čitljivim sjenama                  |
+| Editorial Colour  | magazinski color grade                           |
+| Social Export     | krop i izvoz za mreže                            |
+| Cull Burst        | sadržajna selekcija serije                       |
+| Concert Best Of   | najboljih N s koncerta, obrađeno kao cjelina     |
+| Stage Fire & Ice  | glasan rock/metal look u dvije boje              |
+| Wedding Day       | cijelo vjenčanje, scena po scena                 |
+| Sport Action      | rafali do vrhunca akcije, vjerne boje dresova    |
+| Natural Landscape | krajolik s dubinom, nebo i prednji plan          |
+| Night Sky         | Mliječna staza, zvijezde, aurora (bez stackinga) |
 
 Kartica **Skills** omogućuje:
 

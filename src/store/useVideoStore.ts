@@ -67,6 +67,7 @@ import {
   overlayTrackOf,
   placeMedia,
   removeItems,
+  removeMarkers,
   splitItem,
   tidy,
   trackHeights,
@@ -470,19 +471,22 @@ const recordedPast = (past: Array<ProjectStep>, project: VideoProject, next: Vid
     : [...past.slice(-MAX_UNDO + 1), stepTo(project, next)];
 };
 
+const keptSelection = (project: VideoProject, selection: Array<string>) => {
+  const existing = new Set(
+    [...allItems(project), ...(project.captions?.items ?? []), ...project.markers].map(({ id }) => id),
+  );
+  const kept = selection.filter((id) => existing.has(id));
+  return kept.length === selection.length ? selection : kept;
+};
+
 const recordProject = (next: VideoProject, mergeKey?: string) => {
   const { project, past, selection, session } = getVideo();
   if (!project) return;
   const stored = { ...next, modified: Date.now() };
-  const existing = new Set([
-    ...allItems(next).map((item) => item.id),
-    ...(next.captions?.items ?? []).map((c) => c.id),
-  ]);
-  const kept = selection.filter((id) => existing.has(id));
   setVideo((state) => ({
     project: stored,
     playhead: clampPlayhead(next, state.playhead),
-    selection: kept.length === selection.length ? selection : kept,
+    selection: keptSelection(next, selection),
     past: session?.kind === 'project' ? recordedPast(past, project, stored, mergeKey) : past,
     future: [],
   }));
@@ -602,7 +606,7 @@ const restoreHistory = (indexOf: (current: number, states: Array<VideoProject>) 
   lastEdit = NO_EDIT;
   setVideo({
     project: restored,
-    selection: selection.filter((id) => locateItem(restored, id)),
+    selection: keptSelection(restored, selection),
     playhead: clampPlayhead(restored, playhead),
     past: states.slice(0, index).map((state, step) => ({ ...steps[step], project: state })),
     future: states
@@ -643,6 +647,7 @@ interface InstalledFrame {
   exif?: Record<string, string> | null;
   metadata?: unknown;
   as_shot_white_balance?: WhiteBalance;
+  has_camera_match?: boolean;
 }
 
 const historyKey = (path: string, itemId: string | null) => (itemId ? `${path}#${itemId}` : path);
@@ -683,6 +688,7 @@ const showInEditor = (
       exif: loaded?.exif ?? info.exif ?? null,
       metadata: loaded?.metadata ?? null,
       asShotWhiteBalance: loaded?.as_shot_white_balance,
+      hasCameraMatch: loaded?.has_camera_match,
       thumbnailUrl: useProcessStore.getState().thumbnails[path] ?? '',
       width,
       height,
@@ -988,6 +994,8 @@ const mainOverlap = (project: VideoProject, item: TimelineItem) => {
   return index > 0 ? Math.max(0, itemEnd(items[index - 1]) - item.start) : 0;
 };
 
+export type SelectionPick = 'replace' | 'toggle' | 'range';
+
 export const selectItems = (ids: Array<string>, seek = true, linked = true) => {
   const { project, playhead, isPlaying } = getVideo();
   setVideo({ selection: project && linked ? linkedIds(project, ids) : ids });
@@ -1013,7 +1021,7 @@ export const splitAtPlayhead = () => {
 export const deleteSelection = () => {
   const { selection, project } = getVideo();
   if (!project || selection.length === 0) return;
-  editProject((current) => removeCaptions(removeItems(current, selection), selection));
+  editProject((current) => removeMarkers(removeCaptions(removeItems(current, selection), selection), selection));
   setVideo({ selection: [] });
 };
 
@@ -1453,6 +1461,49 @@ const markOffline = (paths: Array<string>) => {
   }));
 };
 
+const baseOf = (path: string) => path.split('?vc=')[0];
+
+const movedPath = (path: string, moves: Array<readonly [string, string]>) => {
+  const [base, copy] = path.split('?vc=');
+  for (const [from, to] of moves) {
+    if (isWithin(base, from)) return `${to}${base.slice(from.length)}${copy === undefined ? '' : `?vc=${copy}`}`;
+  }
+  return undefined;
+};
+
+const rewritePaths = <T>(value: T, moved: (path: string) => string | undefined): T => {
+  if (typeof value === 'string') return (moved(value) ?? value) as T;
+  if (Array.isArray(value)) {
+    const next = value.map((item) => rewritePaths(item, moved));
+    return (next.some((item, index) => item !== value[index]) ? next : value) as T;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value);
+    const next = entries.map(([key, item]) => [key, rewritePaths(item, moved)] as const);
+    return (next.some(([, item], index) => item !== entries[index][1]) ? Object.fromEntries(next) : value) as T;
+  }
+  return value;
+};
+
+const followMovedMedia = (moves: Array<readonly [string, string]>) => {
+  const { session, project, past, future, media } = getVideo();
+  if (session?.kind !== 'project' || !project || moves.length === 0) return;
+  const moved = (path: string) => movedPath(path, moves);
+  const next = rewritePaths(project, moved);
+  const nextPast = rewritePaths(past, moved);
+  const nextFuture = rewritePaths(future, moved);
+  if (next === project && nextPast === past && nextFuture === future) return;
+  setVideo({
+    project: next,
+    past: nextPast,
+    future: nextFuture,
+    media: Object.fromEntries(Object.entries(media).map(([path, info]) => [moved(path) ?? path, info])),
+  });
+  if (next === project) return;
+  saveProject();
+  void focusPlayhead();
+};
+
 const followProjectPath = async <T>(
   paths: Array<string>,
   change: () => Promise<T>,
@@ -1461,15 +1512,15 @@ const followProjectPath = async <T>(
   const { session } = getVideo();
   const open = session?.kind === 'project' ? session : null;
   const index = open ? paths.findIndex((path) => isWithin(open.path, path)) : -1;
-  if (index >= 0) await saveProject.flush();
+  if (open) await saveProject.flush();
   const result = await change();
   const moved = index >= 0 ? movedTo(result, index) : undefined;
   if (open && moved) moveProject(open, moved + open.path.slice(paths[index].length));
   void refreshRecentProjects();
-  markOffline(
-    paths.filter((path, position) => {
+  followMovedMedia(
+    paths.flatMap((path, position) => {
       const target = movedTo(result, position);
-      return !!target && target !== path;
+      return target && target !== path ? [[baseOf(path), baseOf(target)] as const] : [];
     }),
   );
   return result;
@@ -1504,8 +1555,9 @@ export const followProjectDelete = async (paths: Array<string>, remove: () => Pr
 
 const leaveSessions = () => {
   pause();
-  saveProject.flush();
+  const saved = saveProject.flush();
   debouncedSave.flush();
+  return saved;
 };
 
 const loadProjectFile = async (path: string) => {
@@ -1687,13 +1739,19 @@ const releaseEditor = () => {
 export const closeVideoSession = () => {
   const { session } = getVideo();
   if (!session) return;
-  leaveSessions();
+  const saved = leaveSessions();
   resetSessionState(null, null);
   if (session.kind !== 'project') return;
   releaseEditor();
   useUIStore.getState().enterWorkspace('photo');
   if (session.draft) return;
   refreshProjectThumbnail(session.path);
+  const { currentFolderPath } = useLibraryStore.getState();
+  const refresh = () => {
+    if (useLibraryStore.getState().currentFolderPath === currentFolderPath)
+      void useUIStore.getState().libraryRefreshHandler?.();
+  };
+  void Promise.resolve(saved).then(refresh, refresh);
 };
 
 export const refreshProjectThumbnail = (path: string) => {

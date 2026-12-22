@@ -8,6 +8,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { reloadAdjustmentsForPaths } from '../hooks/useEditorActions';
 import { executePlan, restoreSnapshots, snapshotPaths } from './executor';
 import type { AgentExecutionHooks, AgentStep } from './types';
+import { useBackendRestart } from './useBackendRestart';
 
 /**
  * Runs plans sent by AI clients through the RapidRAW Web MCP server (rrweb/relay/mcp.mjs) in this tab, with the
@@ -47,6 +48,7 @@ export default function McpHost({
   handleImageSelect(path: string): void;
   refreshImageList(): Promise<void>;
 }) {
+  useBackendRestart();
   const hooksRef = useRef({ handleImageSelect, refreshImageList });
   hooksRef.current = { handleImageSelect, refreshImageList };
 

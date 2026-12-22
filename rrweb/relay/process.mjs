@@ -120,6 +120,15 @@ export function aiMaskContainer({ type = 'subject', name, patch = {}, parts, gro
   };
 }
 
+/** One area of rapidraw_erase; throws what is wrong with it */
+export function checkArea({ rect, polygon }) {
+  if (!rect === !polygon) throw new Error('Each area needs either rect or polygon');
+  const values = rect ?? polygon.flat();
+  if (!values.every((v) => typeof v === 'number' && v >= 0 && v <= 1)) throw new Error('Areas are fractions 0..1 of the shown photo, not pixels');
+  if (rect && (rect.length !== 4 || rect[2] <= rect[0] || rect[3] <= rect[1])) throw new Error('rect is [left, top, right, bottom]');
+  if (polygon && (polygon.length < 3 || polygon.some((q) => q.length !== 2))) throw new Error('polygon needs at least 3 [x, y] points');
+}
+
 export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, notifyTab = () => {}, workDir = os.tmpdir(), stats = {}, saveStats = () => {}, rescuer = null }) {
   // export events from RapidRAW (relay.mjs forwards every bridge event to onEvent)
   const exportListeners = new Set();
@@ -354,6 +363,45 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
       failed: ctx.job.results.filter((r) => r.ok === false).map((r) => ({ path: r.path, error: r.error })) };
   }
 
+  /** Quick Erase: spec { paths: [photo], areas, remove, erased }; every finished area is saved, so a resume goes on after it */
+  async function erase(ctx, spec) {
+    const [p] = spec.paths;
+    const { areas = [], remove = [] } = spec;
+    let removed = 0;
+    if (remove.length && !spec.erased) {
+      await withLock(p, async () => {
+        const cur = await load(p);
+        const old = cur.aiPatches ?? [];
+        const keep = remove.includes('all') ? [] : old.filter((x) => !remove.includes(x.id));
+        removed = old.length - keep.length;
+        if (removed) await bridge('save_metadata_and_update_thumbnail', { path: p, adjustments: { ...cur, aiPatches: keep } });
+      });
+      ctx.log(`removed ${removed} erasure(s)`);
+    }
+    const ids = [];
+    try {
+      for (let i = spec.erased ?? 0; i < areas.length; i++) {
+        ctx.checkCancelled();
+        ctx.progress(i, areas.length, p);
+        const { name, ...area } = areas[i];
+        const t0 = Date.now();
+        const r = await bridge('rrweb_erase', { path: p, jsAdjustments: await load(p), area, name: name ?? null });
+        ctx.checkCancelled();
+        // the edit may have changed meanwhile: only the patch is added to what is saved now
+        await withLock(p, async () => {
+          const cur = await load(p);
+          await bridge('save_metadata_and_update_thumbnail', { path: p, adjustments: { ...cur, aiPatches: [...(cur.aiPatches ?? []), r.patch] } });
+        });
+        spec.erased = i + 1;
+        ids.push(r.patch.id);
+        ctx.result({ path: p, area: i, id: r.patch.id, name: r.patch.name, objectFound: r.object, note: r.note ?? undefined, seconds: Math.round((Date.now() - t0) / 1000) });
+        ctx.progress(i + 1, areas.length, null);
+      }
+    } finally { if (removed || ids.length) notifyTab([p]); }
+    spec.done = [p];
+    return { path: p, erased: ids, removed, next: 'Look at rapidraw_preview: is anything left of the object, or is the fill visible?' };
+  }
+
   /** Noise of every photo, what each mode would do with it and how long each mode would take */
   async function analyze(ctx, { paths, thresholds }) {
     const isos = await exif(paths);
@@ -385,7 +433,7 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
     }));
   }
 
-  return { onEvent, run, analyze, exportPhotos, measureFiles, measureSource, patchPhoto, load, estimates, exif };
+  return { onEvent, run, erase, analyze, exportPhotos, measureFiles, measureSource, patchPhoto, load, estimates, exif };
 }
 
 const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
