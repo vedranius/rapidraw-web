@@ -21,7 +21,9 @@ Only use this on two or more frames of the same scene at different exposures.
 If the frames are not a bracket, do not merge them.
 
 1. Keep the bracket in exposure order. Confirm identical framing/size.
-2. Merge with `photo.hdr`. The result is saved next to the first frame.
+2. Merge with `photo.hdr`. The result is saved next to the first frame. AI
+   clients: `rapidraw_merge` (`kind: "hdr"`; `action: "find"` with
+   `kinds: ["bracket"]` finds the brackets of a folder).
 3. Open the saved result and inspect the histogram. A merged file often needs
    less exposure than the darkest frame but more than the brightest.
 4. Natural HDR: highlights -15 to -35, shadows +10 to +30, whites -5 to -20,
