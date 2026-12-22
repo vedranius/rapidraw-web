@@ -9,6 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as pickFolder } from '@tauri-apps/plugin-dialog';
 import { Command, open } from '@tauri-apps/plugin-shell';
 import { EVENTS } from './events';
+import { videoCommands } from './video';
 
 declare const __RR_VERSION__: string;
 declare const __RR_WEB_VERSION__: string;
@@ -155,10 +156,13 @@ function connect() {
     }
     if (msg.rr === 'update') { showUpdate(msg); return; }
     if (msg.rr === 'quit') { status('Updating: RapidRAW Web restarts in a moment…'); setTimeout(() => getCurrentWindow().close(), 300); return; }
-    const { id, cmd, args } = msg;
+    const { id, cmd, args, raw, headers } = msg;
     if (cmd === 'save_settings' && args?.settings) args.settings.useWgpuRenderer = false;
     try {
-      const result: unknown = await invoke(cmd, hydrateChannels(args));
+      // raw (base64): commands that take a binary body with headers (video projects and titles)
+      const result: unknown = videoCommands[cmd] ? await videoCommands[cmd](args)
+        : raw === undefined ? await invoke(cmd, hydrateChannels(args))
+          : await invoke(cmd, Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)), { headers: headers ?? {} });
       const bytes = result instanceof ArrayBuffer ? new Uint8Array(result)
         : result instanceof Uint8Array ? result : null;
       if (bytes) {
@@ -168,7 +172,8 @@ function connect() {
         sock.send(frame);
       } else send({ id, result: result ?? null });
     } catch (error) {
-      send({ id, error: String(error) });
+      const { message } = (error ?? {}) as { message?: unknown }; // video_export fails with { message, kept }
+      send({ id, error: typeof message === 'string' && !(error instanceof Error) ? message : String(error) });
     }
     el('calls').textContent = `${++calls} calls · last: ${cmd}`;
   };

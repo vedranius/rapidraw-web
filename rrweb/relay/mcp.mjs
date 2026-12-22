@@ -33,6 +33,7 @@ import { createStudio, LOOKS } from './studio.mjs';
 import { EXPORT_PROPERTIES, pickExport, checkExport, checkFolder, estimateExport } from './export.mjs';
 import { createMerge, MERGE_TOOL } from './merge.mjs';
 import { createLibrary, LIBRARY_TOOLS } from './library.mjs';
+import { createVideo, VIDEO_TOOL } from './video.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -316,6 +317,7 @@ export const TOOLS = [
       remove: { type: 'array', items: { type: 'string' }, description: 'Ids of erasures to take away, or ["all"]' } }, ['path']),
     annotations: { destructiveHint: false } },
   MERGE_TOOL,
+  VIDEO_TOOL,
   { name: 'rapidraw_job', title: 'Follow a job',
     description: 'Status of a background job (state, done/total, current photo, ETA, results, problems found by the automatic check), or: wait (blocks up to "seconds", max 50, then returns the status), cancel, resume (an interrupted, failed or cancelled job continues with the photos it had not finished), undo (restores the edits a rapidraw_process job changed), list (recent jobs).',
     inputSchema: obj({ jobId: { type: 'string' }, action: { enum: ['status', 'wait', 'cancel', 'resume', 'undo', 'list'], default: 'status' },
@@ -640,6 +642,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
     try { return jobs.submit(opts); } catch (e) { if (e instanceof Busy) throw Object.assign(new Error(e.message), { retryAfter: e.retryAfter }); throw e; }
   }
   const runErase = async (ctx, spec) => { await snapshot(ctx, spec.paths); return proc.erase(ctx, spec); };
+  const video = createVideo({ bridge, checkPath, checkPatch, merge: deepMerge, submit, jobs, text, isEdited: (adj) => Object.keys(diffFromDefaults(adj, data.defaults ?? {})).length > 0 });
   const exportOpts = (e) => ({ ...e, format: e.format ?? 'jpeg' });
   const merging = createMerge({ bridge: limitedBridge, proc, defaults: data.defaults ?? {}, diff: diffFromDefaults, checkPath, submit, accepted, notifyTab, log, getJob: (id) => jobs.get(id),
     listPhotos: async ({ folder, recursive }) => (await listFolder(folder || library(), recursive)).map((f) => f.path) });
@@ -764,6 +767,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
       const r = await merging.handler(args);
       return r.content ? r : text(r);
     },
+    rapidraw_video: video.rapidraw_video,
     async rapidraw_job({ jobId, action = 'status', seconds = 45, full }) {
       if (action === 'list') return text({ jobs: jobs.list() });
       if (!jobId) throw new Error('Pass jobId (rapidraw_job {action: "list"} lists the recent jobs)');
@@ -775,9 +779,9 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         if (!['interrupted', 'failed', 'cancelled'].includes(job.state) || !job.spec) throw new Error(`Job ${jobId} is ${job.state}; only an interrupted, failed or cancelled job can be resumed`);
         const spec = job.spec;
         const left = (job.kind === 'studio' ? job.total : spec.paths.length) - (spec.done?.length ?? 0);
-        const runner = job.kind === 'studio' ? (ctx) => runStudio(ctx, spec) : job.kind === 'analyze' ? (ctx) => proc.analyze(ctx, { ...spec, paths: spec.paths.filter((p) => !(spec.done ?? []).includes(p)) })
+        const runner = video.runner(job.kind, spec) ?? (job.kind === 'studio' ? (ctx) => runStudio(ctx, spec) : job.kind === 'analyze' ? (ctx) => proc.analyze(ctx, { ...spec, paths: spec.paths.filter((p) => !(spec.done ?? []).includes(p)) })
           : job.kind === 'erase' ? (ctx) => runErase(ctx, spec) : job.kind === 'merge' ? (ctx) => merging.merge(ctx, spec) : job.kind === 'review' ? null
-            : async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); };
+            : async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); });
         if (!runner) throw new Error('A review cannot be resumed; start it again with the photos it had not reviewed');
         const next = submit({ kind: job.kind, title: `${job.title} (resumed)`, total: job.kind === 'studio' ? job.total : spec.paths.length, spec, runner });
         return accepted(next, { resumedFrom: jobId, left });

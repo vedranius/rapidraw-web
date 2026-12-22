@@ -78,6 +78,7 @@ i učitaj u *Settings → Capabilities → Skills*.
 | `rapidraw_ai_mask` | **posao**: AI maska (subjekt, lice, nebo, prednji plan, tekst) na mnogo fotki, ista maska se zamjenjuje | ne |
 | `rapidraw_erase` | **posao**: Quick Erase bez taba: makne ruku, mobitel, stalak ili znak (pravokutnik ili poligon u udjelima 0..1 slike iz `rapidraw_preview`), nađe cijeli objekt u pravokutniku; brisanja se mogu i maknuti (`remove`) | ne |
 | `rapidraw_ai_review` | **posao**: jeftini vision model na serveru (Claude Haiku ili Gemini Flash) ocjenjuje granične fotke | ne |
+| `rapidraw_video` | video (reel, story, slideshow) od fotki i klipova: RapidRAW projekt `.rrproj` i MP4; rezovi na ritam glazbe, 3D pokret, natpisi, titlovi iz govora (vidi [poglavlje 7](#7-video-reel-od-fotki-i-klipova)) | ne |
 | `rapidraw_job` | stanje posla, `wait` (do 50 s), `cancel`, `resume`, `undo`, `list` | ne |
 | `rapidraw_rank` | boduje cijelu mapu AI cullingom (kompozicija, svjetlo, oštrina, scena), izbacuje duplikate iz burstova i mutne, vraća najboljih N s ISO-m; s `aesthetic` ocjenjuje i samu sliku (vidi dolje) | ne |
 | `rapidraw_set_library` | oznaka pick/reject, zvjezdice, boja, tagovi za više fotki odjednom (`includePairs`: i JPG para RAW-a) | ne |
@@ -379,7 +380,42 @@ Izgledi: `stadium-beams`, `inferno`, `prism`, `ghost-echo`, `headliner` (treba i
 
 ---
 
-## 7. Kako radi
+## 7. Video: reel od fotki i klipova
+
+`rapidraw_video` koristi RapidRAW-ov video editor bez otvorenog taba. AI klijentu je dovoljno reći npr. *"Od ovih 12
+fotki i 2 klipa složi reel 9:16 od 20 sekundi na ovu pjesmu, na kraju ime benda"*.
+
+| `action` | Što radi |
+|---|---|
+| `probe` | duljina, veličina, fps i zvuk klipova; tempo i ritam glazbe |
+| `create` | novi projekt `.rrproj` pokraj prve fotke (par sekundi) |
+| `preview` | nekoliko gotovih kadrova projekta, ili traka kadrova iz klipa ili gotovog videa |
+| `read` | što je na vremenskoj traci, i u projektu koji si sam složio |
+| `export` | **posao**: MP4 pokraj projekta, s `cancel` i `resume` |
+| `captions` | **posao**: govor u titlove, kao novi projekt; za sam klip vraća tekst s vremenima |
+| `status` | koji enkoderi rade, je li model za govor preuzet |
+
+```json
+{ "action": "create", "format": "9:16", "length": 20, "paths": ["/foto/a.jpg", "/foto/b.jpg", "/foto/klip.mp4"],
+  "music": { "path": "/foto/pjesma.mp3" }, "titles": [{ "text": "IME BENDA", "start": -3 }] }
+```
+
+- **Fotke** ulaze sa svojim RapidRAW uređivanjem. `adjustments` na pojedinoj stavci vrijede samo u videu.
+- **Pokret:** Ken Burns (zadano), `camera` (3D pokret s dubinom, dubina se računa jednom po fotki) ili `sweepLeft` i
+  `sweepRight` (klizi preko široke fotke, dobro za ležeće fotke u 9:16).
+- **Kadar:** kad bi u formatu nestalo više od 40 % slike, cijela slika stoji na zamućenoj pozadini. S `focus: [x, y]`
+  se umjesto toga reže oko te točke, npr. oko lica pjevača.
+- **Glazba:** rezovi padaju na dobe, zvuk klipova se utiša, a glazba na kraju stiša. Koristi glazbu koju smiješ objaviti.
+- **Titlovi iz govora:** model (oko 650 MB, 25 europskih jezika) preuzima se kod prvog korištenja i radi na serveru.
+  Pjevanje preko glasne glazbe ne prepoznaje pouzdano.
+- **Ništa se ne prepisuje i ne objavljuje.** Ako ime postoji, nova datoteka dobije broj (`Gig 2.mp4`).
+- **Uređivanje rukom:** `.rrproj` se otvara u RapidRAW **desktop** aplikaciji. U RapidRAW Webu (preglednik) video editor
+  nije dostupan, tamo se video slaže i mijenja samo preko AI klijenta.
+- Bez pravog GPU-a render je spor. Samo SDR.
+
+---
+
+## 8. Kako radi
 
 ```
 AI klijent ──MCP (HTTP POST /mcp, JSON-RPC)──▶ relay (rrweb/relay/mcp.mjs)

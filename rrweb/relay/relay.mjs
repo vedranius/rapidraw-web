@@ -326,7 +326,8 @@ const mcp = createMcp({
 const LOCAL = { ...progressCommands, ...updateCommands, ...mcp.commands, __rr_home: () => os.homedir(), __rr_ping: () => Date.now(), ...files.commands, ...remote.commands };
 
 // A RapidRAW command called by the relay itself (Files tab: settings, delete to trash)
-function bridgeCall(cmd, args) {
+// raw: a binary body (with headers) instead of args; channel: { arg, on }: the argument through which Rust streams progress
+function bridgeCall(cmd, args, { raw, headers, channel } = {}) {
   return new Promise((resolve, reject) => {
     if (!bridge) { reject(new Error('the RapidRAW bridge is not connected')); return; }
     rid = (rid + 1) >>> 0 || 1;
@@ -336,7 +337,15 @@ function bridgeCall(cmd, args) {
       'error' in m ? reject(new Error(String(m.error))) : resolve(m.result);
     } };
     inflight.set(rid, { client, id: 0, cmd, t0: process.hrtime.bigint() });
-    bridge.send(JSON.stringify({ id: rid, cmd, args }));
+    let sent = args;
+    if (channel) {
+      const id = ++channelSeq;
+      channelOwners.set(id, { ws: { readyState: 1, send: (m) => { if (typeof m === 'string') channel.on(JSON.parse(m).data); } }, local: 1 });
+      sent = { ...args, [channel.arg]: `${CHANNEL_PREFIX}${id}` };
+      const end = (fn) => (v) => { channelOwners.delete(id); fn(v); };
+      [resolve, reject] = [end(resolve), end(reject)];
+    }
+    bridge.send(JSON.stringify({ id: rid, cmd, args: sent, ...(raw ? { raw: Buffer.from(raw).toString('base64'), headers } : {}) }));
   });
 }
 
