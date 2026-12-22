@@ -204,6 +204,27 @@ test('the generated data is complete', () => {
   assert.ok(data.agentSkills['rapidraw-editor']);
 });
 
+test('built-in skills only use commands and adjustments that exist, inside their ranges', () => {
+  const ids = new Set(data.catalog.map((c) => c.id));
+  const range = (text) => [...text.matchAll(/([A-Za-z]\w*):? (-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)/g)].map((m) => [m[1], +m[2], +m[3]]);
+  const ranges = new Map(data.reference.split('\n').filter((l) => !l.includes('{')).flatMap(range).map(([k, min, max]) => [k, [min, max]]));
+  assert.deepEqual(ranges.get('brightness'), [-5, 5]);
+  ranges.delete('hue'); // in recipes always the one of hsl or colorGrading (0..360)
+  const skills = data.skills.map(parseSkill);
+  for (const id of ['wedding-day', 'sport-action', 'natural-landscape', 'night-sky']) assert.ok(skills.some((s) => s.id === id), id);
+  for (const s of skills) {
+    assert.ok(s?.id && s.description && s.triggers.length, s?.id);
+    for (const c of s.commands) assert.ok(ids.has(c), `${s.id}: ${c}`);
+    for (const [c] of s.content.matchAll(/\b(?:photo|library|settings|history|app)\.[a-z][a-z-]+/g)) assert.ok(ids.has(c), `${s.id}: ${c}`);
+    for (const [t] of s.content.matchAll(/\brapidraw_[a-z_]+/g)) assert.ok(TOOLS.some((x) => x.name === t), `${s.id}: ${t}`);
+    // "highlights -20..-40", "exposure +0.2", "saturation 5": the numbers after a slider's name
+    for (const m of s.content.matchAll(/\b([a-z][A-Za-z]+):? ([+-]?\d+(?:\.\d+)?)(?:\.\.([+-]?\d+(?:\.\d+)?))?/g)) {
+      const r = ranges.get(m[1]);
+      if (r) for (const v of [m[2], m[3] ?? m[2]].map(Number)) assert.ok(v >= r[0] && v <= r[1], `${s.id}: ${m[0]}`);
+    }
+  }
+});
+
 test('learns from MCP edits and feedback', async () => {
   let r = await call('rapidraw_apply_adjustments', { paths: ['/photos/b1'], adjustments: { exposure: 0.4 }, request: 'concert, deep blacks' });
   assert.ok(!r.isError, r.content[0].text);

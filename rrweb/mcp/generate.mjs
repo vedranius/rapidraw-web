@@ -52,7 +52,8 @@ out.set(`${PLUGIN}/.claude-plugin/plugin.json`, JSON.stringify({ ...JSON.parse(f
 // Agent Skills as zipped by the relay (/rr/skills.zip) for Claude.ai: the generated ones plus hand-written ones
 const agentSkills = {};
 const pluginSkills = path.join(root, PLUGIN, 'skills');
-for (const id of fs.readdirSync(pluginSkills).sort()) {
+// a new skill has no folder yet on the first run
+for (const id of [...new Set([...fs.readdirSync(pluginSkills), ...raws.map((raw) => parseSkill(raw).id)])].sort()) {
   const rel = `${PLUGIN}/skills/${id}/SKILL.md`;
   agentSkills[id] = out.get(rel) ?? fs.readFileSync(path.join(root, rel), 'utf8');
 }
