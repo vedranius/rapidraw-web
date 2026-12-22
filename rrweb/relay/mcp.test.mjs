@@ -14,7 +14,14 @@ const bridge = async (cmd, args) => {
   if (cmd === 'load_metadata') return { rating: 3, tags: ['band'], adjustments: { exposure: 0.5, hsl: { reds: { saturation: 10 } } } };
   if (cmd === 'generate_preview_for_path') return Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
   if (cmd === 'list_images_in_dir') return [{ path: '/photos/a.raf', rating: 2, is_raw: true, is_edited: false, tags: [] }];
+  if (cmd === 'cull_images' && args.settings.aesthetic === 'concert') {
+    const sc = (p, technicalScore, aesthetic, qualityScore) => ({ path: p, qualityScore, technicalScore, aesthetic, sharpness: 60, exposure: 0.9, eyesClosed: false });
+    const [hand, clean, far] = [sc('/photos/hand', 0.81, 0.3, 0.77), sc('/photos/clean', 0.8, 0.8, 0.86), sc('/photos/far', 0.84, 0.4, 0.82)];
+    return { similarGroups: [[clean, hand]], blurryImages: [], closedEyes: [], failedPaths: [], scores: [hand, clean, far] };
+  }
   if (cmd === 'cull_images') {
+    if (args.settings.aesthetic === 'sport') return { similarGroups: [], blurryImages: [], closedEyes: [], failedPaths: [], aestheticNote: 'Aesthetic scoring failed: no network',
+      scores: [{ path: '/photos/c', qualityScore: 0.7, sharpness: 60, exposure: 0.9, eyesClosed: false }] };
     const sc = (p, qualityScore, sharpness = 60, eyesClosed = false) => ({ path: p, qualityScore, sharpness, exposure: 0.9, eyesClosed });
     return { similarGroups: [[sc('/photos/b1', 0.9), sc('/photos/b2', 0.8)]], blurryImages: [sc('/photos/soft', 0.95, 10)], closedEyes: [sc('/photos/eyes', 0.97, 60, true)], failedPaths: [],
       scores: [sc('/photos/b1', 0.9), sc('/photos/b2', 0.8), sc('/photos/soft', 0.95, 10), sc('/photos/eyes', 0.97, 60, true), sc('/photos/c', 0.7), sc('/photos/d', 0.6)] };
@@ -167,6 +174,26 @@ test('rank keeps the best of a burst, drops soft frames, adds ISO', async () => 
   assert.deepEqual(sent.protectedPaths, []);
   const all = JSON.parse((await call('rapidraw_rank', { paths: ['/photos/b1'], top: 10, keepDuplicates: true, keepSoft: true, keepClosedEyes: true })).content[0].text);
   assert.equal(all.best.length, 6);
+});
+
+test('rank can add the aesthetic score, and says when it could not', async () => {
+  calls.length = 0;
+  const rank = async (args) => JSON.parse((await call('rapidraw_rank', args)).content[0].text);
+  const out = await rank({ paths: ['/photos/hand', '/photos/clean', '/photos/far'], aesthetic: 'concert' });
+  assert.equal(calls.find(([c]) => c === 'cull_images')[1].settings.aesthetic, 'concert');
+  assert.deepEqual(out.best.map((x) => x.path), ['/photos/clean', '/photos/far']);
+  assert.deepEqual([out.best[0].score, out.best[0].aesthetic, out.best[0].technical], [0.86, 0.8, 0.8]);
+  assert.equal(out.aestheticNote, undefined);
+  const failed = await rank({ paths: ['/photos/c'], aesthetic: 'sport' });
+  assert.match(failed.aestheticNote, /no network/);
+  assert.equal(failed.best.length, 1);
+  const old = await rank({ paths: ['/photos/c'], aesthetic: 'portrait' });
+  assert.match(old.aestheticNote, /no aesthetic scoring/, 'an older RapidRAW ignores the setting');
+  calls.length = 0;
+  const plain = await rank({ paths: ['/photos/c'] });
+  assert.equal('aesthetic' in calls.find(([c]) => c === 'cull_images')[1].settings, false, 'off by default');
+  assert.equal('aesthetic' in plain.best[0] || 'aestheticNote' in plain, false);
+  assert.equal((await call('rapidraw_rank', { paths: ['/photos/c'], aesthetic: 'nope' })).isError, true);
 });
 
 test('set_library flags headless, or through the open tab', async () => {

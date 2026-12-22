@@ -240,6 +240,7 @@ export function maskDefaults(defaults) {
   return out;
 }
 
+const AESTHETIC = ['off', 'general', 'concert', 'portrait', 'sport', 'landscape'];
 export const TOOLS = [
   { name: 'rapidraw_status', title: 'RapidRAW status',
     description: 'Is RapidRAW running, which photo library, is a RapidRAW Web tab open (needed by rapidraw_run), which photo is open and selected. Call this first.',
@@ -328,6 +329,7 @@ export const TOOLS = [
       keepClosedEyes: { type: 'boolean', default: false, description: 'Keep frames where a main face has closed eyes' },
       similarity: { enum: ['low', 'medium', 'high'], default: 'medium', description: 'How alike frames must be to count as one burst (high groups more)' },
       blur: { enum: ['low', 'medium', 'high'], default: 'medium', description: 'How strict the soft-frame check is (high flags more)' },
+      aesthetic: { enum: AESTHETIC, default: 'off', description: 'Also judge the picture itself with a local CLIP model, by kind of shoot (portrait includes weddings): prefers clean, well lit frames over ones blocked by hands or heads, seen from behind, murky or empty. A nudge on top of the technical score, for the best frame of a burst and the order; soft and closed-eyes frames still lose. It cannot compare two good expressions: use rapidraw_ai_review for that. Adds roughly 0.1-0.3 s per photo; the first use downloads the model (about 600 MB)' },
     }), annotations: { readOnlyHint: true } },
   { name: 'rapidraw_set_library', title: 'Flag, rate, label, tag',
     description: 'Sets the pick/reject flag, star rating, colour label and/or adds or removes tags on photos. Works without an open tab. includePairs also marks the other files of the same shot (DSCF1234.RAF and DSCF1234.JPG).',
@@ -845,7 +847,8 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       } });
       return accepted(job, { model: cfg.models.plan, billing: cfg.billing });
     },
-    async rapidraw_rank({ folder, recursive, paths, top = 50, keepDuplicates, keepSoft, keepClosedEyes, similarity = 'medium', blur = 'medium' }) {
+    async rapidraw_rank({ folder, recursive, paths, top = 50, keepDuplicates, keepSoft, keepClosedEyes, similarity = 'medium', blur = 'medium', aesthetic = 'off' }) {
+      if (!AESTHETIC.includes(aesthetic)) throw new Error(`aesthetic must be one of ${AESTHETIC.join(', ')}`);
       let list = paths;
       if (!list?.length) {
         const dir = folder || library();
@@ -858,7 +861,8 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       const t0 = Date.now();
       const level = (v) => (['low', 'medium', 'high'].includes(v) ? v : 'medium');
       const r = await bridge('cull_images', { paths: list, protectedPaths: [],
-        settings: { groupSimilar: true, similarity: level(similarity), filterBlurry: true, blur: level(blur), detectClosedEyes: true, includeScores: true } });
+        settings: { groupSimilar: true, similarity: level(similarity), filterBlurry: true, blur: level(blur), detectClosedEyes: true, includeScores: true,
+          ...(aesthetic === 'off' ? {} : { aesthetic }) } });
       const scores = r?.scores ?? [];
       if (!scores.length && list.length) throw new Error('This RapidRAW bridge is too old to return culling scores; update RapidRAW Web.');
       // similarGroups: one array per burst, best frame first (RapidRAW 1.7.2+)
@@ -868,6 +872,8 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       if (!keepDuplicates) for (const g of groups) for (const d of g.slice(1)) drop.add(d.path);
       if (!keepSoft) for (const b of r.blurryImages ?? []) drop.add(b.path);
       if (!keepClosedEyes) for (const c of r.closedEyes ?? []) drop.add(c.path);
+      const aestheticNote = r.aestheticNote ?? (aesthetic !== 'off' && !scores.some((x) => typeof x.aesthetic === 'number')
+        ? 'This RapidRAW has no aesthetic scoring, ranked by technical quality only; update RapidRAW Web.' : undefined);
       const score = (x) => x.qualityScore ?? x.aiScore ?? 0;
       const best = scores.filter((x) => !drop.has(x.path)).sort((a, b) => score(b) - score(a)).slice(0, top);
       let exif = {};
@@ -877,8 +883,8 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       return text({
         analysed: scores.length, failed: r.failedPaths?.length ?? 0, droppedDuplicates: keepDuplicates ? 0 : dups,
         droppedSoft: keepSoft ? 0 : (r.blurryImages?.length ?? 0), droppedClosedEyes: keepClosedEyes ? 0 : (r.closedEyes?.length ?? 0),
-        seconds: Math.round((Date.now() - t0) / 1000),
-        best: best.map((x, i) => ({ rank: i + 1, path: x.path, score: r2(score(x)), iso: iso(x.path), sharpness: r2(x.sharpness ?? x.sharpnessMetric),
+        seconds: Math.round((Date.now() - t0) / 1000), aestheticNote,
+        best: best.map((x, i) => ({ rank: i + 1, path: x.path, score: r2(score(x)), aesthetic: r2(x.aesthetic), technical: r2(x.technicalScore), iso: iso(x.path), sharpness: r2(x.sharpness ?? x.sharpnessMetric),
           exposure: r2(x.exposure ?? x.exposureMetric), eyesClosed: x.eyesClosed || undefined })),
       });
     },

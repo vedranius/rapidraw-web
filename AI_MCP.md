@@ -77,7 +77,7 @@ i učitaj u *Settings → Capabilities → Skills*.
 | `rapidraw_ai_mask` | **posao**: AI maska (subjekt, lice, nebo, prednji plan, tekst) na mnogo fotki, ista maska se zamjenjuje | ne |
 | `rapidraw_ai_review` | **posao**: jeftini vision model na serveru (Claude Haiku ili Gemini Flash) ocjenjuje granične fotke | ne |
 | `rapidraw_job` | stanje posla, `wait` (do 50 s), `cancel`, `resume`, `undo`, `list` | ne |
-| `rapidraw_rank` | boduje cijelu mapu AI cullingom (kompozicija, svjetlo, oštrina, scena), izbacuje duplikate iz burstova i mutne, vraća najboljih N s ISO-m | ne |
+| `rapidraw_rank` | boduje cijelu mapu AI cullingom (kompozicija, svjetlo, oštrina, scena), izbacuje duplikate iz burstova i mutne, vraća najboljih N s ISO-m; s `aesthetic` ocjenjuje i samu sliku (vidi dolje) | ne |
 | `rapidraw_set_library` | oznaka pick/reject, zvjezdice, boja, tagovi za više fotki odjednom (`includePairs`: i JPG para RAW-a) | ne |
 | `rapidraw_commands` | katalog naredbi AI Editora i (s `reference: true`) svi ključevi i rasponi | ne |
 | `rapidraw_run` | plan naredbi AI Editora, korak po korak, sa snapshotom za undo (`async`: vraća jobId) | **da** |
@@ -99,6 +99,20 @@ obradi ih ujednačeno, napravi denoise gdje je ISO visok i označi ih kao picked
 `concert-best-of`: `rapidraw_rank` (top 50) → `rapidraw_run` na svih 50 (`photo.auto-tone`, `photo.denoise` samo za
 visoki ISO, `photo.prompt-style`) → `rapidraw_set_library` s `flag: "pick"` → nekoliko `rapidraw_preview` za
 provjeru. Analiza velike mape traje (svaka datoteka se dekodira), pa je za stotine RAW-ova normalno nekoliko minuta.
+
+**Estetska ocjena (`aesthetic`)**. `rapidraw_rank` sam po sebi mjeri samo tehniku (oštrina, ekspozicija, oči). S
+`aesthetic: "concert"` (ili `general`, `portrait` za portrete i vjenčanja, `sport`, `landscape`) lokalni CLIP model
+usporedi svaku fotku s opisima dobrih i loših kadrova te scene:
+
+- Pomiče tehničku ocjenu za najviše ±0.15, i kod izbora najbolje fotke u burstu i u ukupnom poretku. Mutna fotka i
+  zatvorene oči uvijek dobiju najveći odbitak, pa ih lijep kadar ne može spasiti.
+- Prepoznaje zaklonjenog izvođača (ruke, mobiteli, glave), leđa, praznu ili pretamnu binu. **Ne** razlikuje dva dobra
+  izraza lica ni nagnut horizont, a odrezanu glavu često propusti. Za sport je najslabija. Za takve fotke služi
+  `rapidraw_ai_review`.
+- Zadano je isključena. Prvo korištenje preuzima CLIP model (oko 600 MB, isti koji koriste prijedlozi ključnih riječi).
+- Fotka se ne dekodira dvaput, a CLIP obrađuje jednu po jednu (oko 0.1 s po fotki na 4 jezgre).
+- Odgovor po fotki ima `score` (ukupno), `technical` i `aesthetic` (0 do 1). Ako CLIP ne radi, poredak ostaje tehnički, a
+  razlog piše u `aestheticNote`.
 
 ### Sigurnost
 
