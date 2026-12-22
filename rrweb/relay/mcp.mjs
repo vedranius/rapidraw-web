@@ -30,6 +30,7 @@ import { aiConfig, ask, reviewImages } from './vision.mjs';
 import { createLearning, sceneOf } from './learning.mjs';
 import { createApps } from './apps.mjs';
 import { createStudio, LOOKS } from './studio.mjs';
+import { createLibrary, LIBRARY_TOOLS } from './library.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -405,6 +406,7 @@ export const TOOLS = [
   { name: 'rapidraw_install_skills', title: 'Install skills',
     description: `Installs every skill from a git repository or a .md URL on the RapidRAW server (default ${DEFAULT_SKILLS_SOURCE}); also updates skills already installed from there.`,
     inputSchema: obj({ source: str('owner/repo, https://github.com/..., a git URL or a .md URL') }) },
+  ...LIBRARY_TOOLS,
 ];
 
 export function createMcp({ bridge, within, library, version, configFile, config = {}, saveConfig = () => {}, dataDir, data = loadMcpData(), log = console }) {
@@ -487,7 +489,7 @@ export function createMcp({ bridge, within, library, version, configFile, config
     const meta = await bridge('load_metadata', { path: p });
     return { meta, adjustments: deepMerge(data.defaults ?? {}, meta?.adjustments ?? {}) };
   };
-  const checkPath = async (p) => { if (typeof p !== 'string' || !path.isAbsolute(p)) throw new Error('path must be an absolute path'); await within(p); return p; };
+  const checkPath = (p) => photoLibrary.resolve(p); // also virtual copies, and drives that are not connected
   const text = (v) => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 1) }] });
   const ranges = adjustmentRanges(data.reference ?? '');
   // the other files of the same shot: DSCF1234.RAF with DSCF1234.JPG (same folder, same name)
@@ -540,6 +542,8 @@ export function createMcp({ bridge, within, library, version, configFile, config
   });
   const apps = createApps({ dataDir: baseDir, config, roots: () => [library()].filter(Boolean), log });
   const studio = createStudio({ apps, proc, bridge: limitedBridge, maskDefaults: maskDefaults(data.defaults ?? {}), dataDir: baseDir, log });
+  const photoLibrary = createLibrary({ bridge, within, library, dataDir: baseDir, defaults: data.defaults ?? {}, merge: deepMerge, checkPatch, submit, withPairs, notifyTab, jobs,
+    accepted: (...a) => accepted(...a), preview: (p, adj, maxEdge) => limitedBridge('generate_preview_for_path', { path: p, jsAdjustments: adj, maxEdge }) });
   const isEdited = (adj) => Object.keys(diffFromDefaults(adj, data.defaults ?? {})).some((k) => !['masks', 'aiDenoiseEnabled', 'aiDenoiseMethod', 'aiDenoiseAmount'].includes(k) || (k === 'masks' && adj.masks?.length));
   async function startStudio(args) {
     const { paths, looks, recipe, allowRisky, folder } = args;
@@ -997,6 +1001,7 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
       return text(all.map((s) => `${s.id}: ${s.name} - ${s.description}${s.builtIn ? '' : ' (installed)'}`).join('\n'));
     },
     async rapidraw_install_skills({ source }) { return text(await install(source)); },
+    ...photoLibrary.handlers,
   };
 
   function prompts() {
@@ -1031,6 +1036,7 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
     'Long tools return a jobId: follow with rapidraw_job {action: "wait"} (up to 50 s per call), never start the same work twice; "busy" means wait and retry. rapidraw_job undo restores the edits of a job. ' +
     'Learning: before planning a look call rapidraw_learned for the photos and start from its lessons; pass request (the user\'s words) to rapidraw_apply_adjustments and rapidraw_process; when the user reacts to a result, store it with rapidraw_feedback (scope "always" for lasting preferences). ' +
     'Creative, spectacular or poster-like results: rapidraw_studio does the whole way from RAW to the finished layered picture in one call, with PhotoCraft, GIMP and Blender; rapidraw_apps shows what is installed, lets you write own recipes and talk to other MCP servers. ' +
+    'Finding and organising: rapidraw_library searches the whole catalog (EXIF, rating, keywords, text) and finds duplicates, rapidraw_albums keeps sets, rapidraw_metadata captions and credits a whole set before delivery, rapidraw_snapshots saves "before" and lets you try variants. ' +
     'Ask the user before exports or resets (allowRisky). Prompts are editing recipes.';
 
   async function dispatch(msg) {
@@ -1114,7 +1120,7 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
     z.outputStream.pipe(res);
   }
 
-  return { enabled, token, http, zip, commands, dropClient, dispatch, install, skills: allSkills, onEvent: proc.onEvent, jobs, learning };
+  return { enabled, token, http, zip, commands, dropClient, dispatch, install, skills: allSkills, onEvent: (event, payload) => { proc.onEvent(event, payload); photoLibrary.onEvent(event, payload); }, jobs, learning };
 }
 
 function rpcError(code, message) { const e = new Error(message); e.code = code; return e; }
