@@ -50,7 +50,8 @@ non-destructive: edits live in sidecar files, the originals are never changed.
 
 For a whole shoot use the `concert-processing` skill: `rapidraw_analyze` (noise and the time of each of the
 four speeds), then one `rapidraw_process` job (masks, denoise chosen by measured noise, export, automatic
-check and fix of every file). `rapidraw_export` and `rapidraw_ai_mask` are headless jobs too. Every long tool
+check and fix of every file). `rapidraw_export`, `rapidraw_ai_mask` and `rapidraw_erase` (Quick Erase: remove a hand, phone or
+mic stand by its box in the preview) are headless jobs too. Every long tool
 returns a `jobId`: follow it with `rapidraw_job {action: "wait"}` instead of calling again, and never run
 heavy work in parallel. Delegate by kind of work, cheapest first: `rapidraw_rank`, then `rapidraw_ai_review`
 for culling, `rapidraw_ai_plan` for the plan, `rapidraw_process {rescue: true}` for photos that still fail the

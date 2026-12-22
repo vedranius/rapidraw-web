@@ -75,6 +75,7 @@ i učitaj u *Settings → Capabilities → Skills*.
 | `rapidraw_analyze` | **posao**: šum svake fotke i koliko bi trajala svaka od 4 brzine | ne |
 | `rapidraw_export` | **posao**: export sa spremljenim uređivanjima i provjerom datoteka | ne |
 | `rapidraw_ai_mask` | **posao**: AI maska (subjekt, lice, nebo, prednji plan, tekst) na mnogo fotki, ista maska se zamjenjuje | ne |
+| `rapidraw_erase` | **posao**: Quick Erase bez taba: makne ruku, mobitel, stalak ili znak (pravokutnik ili poligon u udjelima 0..1 slike iz `rapidraw_preview`), nađe cijeli objekt u pravokutniku; brisanja se mogu i maknuti (`remove`) | ne |
 | `rapidraw_ai_review` | **posao**: jeftini vision model na serveru (Claude Haiku ili Gemini Flash) ocjenjuje granične fotke | ne |
 | `rapidraw_job` | stanje posla, `wait` (do 50 s), `cancel`, `resume`, `undo`, `list` | ne |
 | `rapidraw_rank` | boduje cijelu mapu AI cullingom (kompozicija, svjetlo, oštrina, scena), izbacuje duplikate iz burstova i mutne, vraća najboljih N s ISO-m; s `aesthetic` ocjenjuje i samu sliku (vidi dolje) | ne |

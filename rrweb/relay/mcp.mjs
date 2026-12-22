@@ -25,7 +25,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createJobs, Busy } from './jobs.mjs';
-import { createProcessor, MODES, aiMaskContainer, isoOf as isoOfExif } from './process.mjs';
+import { createProcessor, checkArea, MODES, aiMaskContainer, isoOf as isoOfExif } from './process.mjs';
 import { aiConfig, ask, reviewImages } from './vision.mjs';
 import { createLearning, sceneOf } from './learning.mjs';
 import { createApps } from './apps.mjs';
@@ -305,6 +305,14 @@ export const TOOLS = [
     inputSchema: obj({ paths: { type: 'array', items: { type: 'string' }, minItems: 1 }, type: { enum: ['subject', 'face', 'sky', 'foreground', 'text'] }, name: { type: 'string' },
       patch: { type: 'object', description: 'Local adjustments of the mask, e.g. {exposure: 0.35, shadows: 15}' }, parts: { type: 'array', items: { type: 'string' }, description: 'Face parts (default faceSkin)' },
       prompt: { type: 'string', description: 'Text masks: what to select' }, grow: { type: 'number' }, feather: { type: 'number' } }, ['paths', 'type']),
+    annotations: { destructiveHint: false } },
+  { name: 'rapidraw_erase', title: 'Quick Erase (headless job)',
+    description: 'Removes things from one photo (a photographer\'s hand, a phone, a mic stand, a sign, a spot) and fills the place from its surroundings, like Quick Erase in the editor, without a browser tab. Look at rapidraw_preview first and give each thing as a rect [left, top, right, bottom] or polygon in fractions 0..1 of that preview image. mode "object" (default) finds the object in the rect and erases all of it, so draw the rect around the whole object, not through it; "area" erases exactly the given area. Areas are erased one after another. Check the result with rapidraw_preview; if something is left, erase the rest in a second call. remove takes earlier erasures away again: their ids, or ["all"]. Background job (about 10-60 s per area on the CPU; the first use downloads the models): returns a jobId, undo with rapidraw_job. The result is invented content: do not use it to change what a news or documentary photo shows without telling the user.',
+    inputSchema: obj({ path: str('Absolute path of the photo'),
+      areas: { type: 'array', maxItems: 12, items: obj({ rect: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, minItems: 4, maxItems: 4 },
+        polygon: { type: 'array', items: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 }, minItems: 2, maxItems: 2 }, minItems: 3 },
+        mode: { enum: ['object', 'area'], default: 'object' }, grow: { type: 'number', minimum: -100, maximum: 200, description: 'Object mode: how far past the object to erase (default 150)' }, name: { type: 'string' } }) },
+      remove: { type: 'array', items: { type: 'string' }, description: 'Ids of erasures to take away, or ["all"]' } }, ['path']),
     annotations: { destructiveHint: false } },
   { name: 'rapidraw_job', title: 'Follow a job',
     description: 'Status of a background job (state, done/total, current photo, ETA, results, problems found by the automatic check), or: wait (blocks up to "seconds", max 50, then returns the status), cancel, resume (an interrupted, failed or cancelled job continues with the photos it had not finished), undo (restores the edits a rapidraw_process job changed), list (recent jobs).',
@@ -626,6 +634,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
   function submit(opts) {
     try { return jobs.submit(opts); } catch (e) { if (e instanceof Busy) throw Object.assign(new Error(e.message), { retryAfter: e.retryAfter }); throw e; }
   }
+  const runErase = async (ctx, spec) => { await snapshot(ctx, spec.paths); return proc.erase(ctx, spec); };
   const exportOpts = (e) => ({ ...e, format: e.format ?? 'jpeg' });
 
   const handlers = {
@@ -647,7 +656,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         skills: allSkills().length,
         studio: 'rapidraw_studio makes finished creative concert pictures (beams, sparks, prism, 3D title...) with PhotoCraft, GIMP and Blender; rapidraw_apps shows what is installed.',
         learning: learning.stats(),
-        hint: 'Every tool works without a browser tab except rapidraw_run/rapidraw_undo. Long work (rapidraw_process, rapidraw_export, rapidraw_ai_mask, rapidraw_analyze, rapidraw_ai_review) returns a jobId.' });
+        hint: 'Every tool works without a browser tab except rapidraw_run/rapidraw_undo. Long work (rapidraw_process, rapidraw_export, rapidraw_ai_mask, rapidraw_erase, rapidraw_analyze, rapidraw_ai_review) returns a jobId.' });
     },
     async rapidraw_list_images({ folder, recursive, offset = 0, limit = 100, pathsOnly, ...filter }) {
       const dir = folder || library();
@@ -734,6 +743,14 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         runner: async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); } });
       return accepted(job, { undo: `rapidraw_job {jobId: "${job.id}", action: "undo"}` });
     },
+    async rapidraw_erase({ path: p, areas = [], remove = [] }) {
+      await checkPath(p);
+      if (!areas.length && !remove.length) throw new Error('Pass areas to erase or remove');
+      areas.forEach(checkArea); // now, not in the job
+      const spec = { paths: [p], areas, remove, done: [] };
+      const job = submit({ kind: 'erase', title: `Quick Erase on ${path.basename(p)}`, total: Math.max(1, areas.length), spec, runner: (ctx) => runErase(ctx, spec) });
+      return accepted(job, { undo: `rapidraw_job {jobId: "${job.id}", action: "undo"}` });
+    },
     async rapidraw_job({ jobId, action = 'status', seconds = 45, full }) {
       if (action === 'list') return text({ jobs: jobs.list() });
       if (!jobId) throw new Error('Pass jobId (rapidraw_job {action: "list"} lists the recent jobs)');
@@ -746,7 +763,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         const spec = job.spec;
         const left = (job.kind === 'studio' ? job.total : spec.paths.length) - (spec.done?.length ?? 0);
         const runner = job.kind === 'studio' ? (ctx) => runStudio(ctx, spec) : job.kind === 'analyze' ? (ctx) => proc.analyze(ctx, { ...spec, paths: spec.paths.filter((p) => !(spec.done ?? []).includes(p)) })
-          : job.kind === 'review' ? null
+          : job.kind === 'erase' ? (ctx) => runErase(ctx, spec) : job.kind === 'review' ? null
             : async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); };
         if (!runner) throw new Error('A review cannot be resumed; start it again with the photos it had not reviewed');
         const next = submit({ kind: job.kind, title: `${job.title} (resumed)`, total: job.kind === 'studio' ? job.total : spec.paths.length, spec, runner });

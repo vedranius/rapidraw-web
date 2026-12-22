@@ -59,7 +59,7 @@ MASKS
 masks: Array<{id,name,opacity:0..100,visible:boolean,invert:boolean,subMasks:Array<{id,type,mode:"additive"|"subtractive"|"intersect",opacity,visible,invert,parameters}>,adjustments:MaskAdjustments}>
 MaskAdjustments are the same tone/colour/detail/effects keys without geometry.
 Prefer photo.ai-mask or photo.mask-adjust over hand-building masks.
-aiPatches: generative/inpainting patch definitions; do not fabricate.
+aiPatches: generative/inpainting patch definitions; do not fabricate (MCP clients: rapidraw_erase makes them).
 showClipping boolean is a viewer preference, not a look.
 `.trim();
 

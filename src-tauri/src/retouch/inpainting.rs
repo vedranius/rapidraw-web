@@ -50,7 +50,7 @@ fn adjustments_before_patch(patch_id: &str, current_adjustments: &Value) -> Valu
     adjustments
 }
 
-fn retouched_base(
+pub(crate) fn retouched_base(
     context: &GpuContext,
     base: &DynamicImage,
     path: &str,
@@ -435,7 +435,7 @@ pub async fn find_clone_source(
         .search(source_variant, &current_adjustments)
 }
 
-async fn remove_object(
+pub(crate) async fn remove_object(
     source_image: &DynamicImage,
     mask: &GrayImage,
     fill_mask: &GrayImage,
@@ -693,7 +693,7 @@ pub(crate) fn fill_radius(diagonal: f64) -> u32 {
     (diagonal * 0.012).round().clamp(4.0, 24.0) as u32
 }
 
-fn generation_masks(mask: &GrayImage) -> Result<(GrayImage, GrayImage), String> {
+pub(crate) fn generation_masks(mask: &GrayImage) -> Result<(GrayImage, GrayImage), String> {
     let (min_x, max_x, min_y, max_y) = calculate_mask_bounds(mask)?;
     let radius = fill_radius(((max_x - min_x + 1) as f64).hypot((max_y - min_y + 1) as f64));
 
@@ -881,7 +881,7 @@ fn match_grain(patch: &mut RgbaImage, source: &image::Rgb32FImage, fill: &GrayIm
     }
 }
 
-fn encode_generated_patch(
+pub(crate) fn encode_generated_patch(
     source_image: &DynamicImage,
     final_patch: &RgbaImage,
     (patch_x, patch_y): (u32, u32),

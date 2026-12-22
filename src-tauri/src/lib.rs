@@ -39,6 +39,7 @@ mod prompt_style;
 mod render;
 mod retouch;
 mod rrweb_aesthetic;
+mod rrweb_erase;
 mod rrweb_tools;
 mod style_profile;
 mod video;
@@ -735,6 +736,7 @@ pub fn run() {
             rrweb_tools::rrweb_measure_images,
             rrweb_tools::rrweb_resolve_ai,
             rrweb_tools::rrweb_health,
+            rrweb_erase::rrweb_erase,
             ai::jobs::get_pending_ai_paths,
             ai::jobs::pause_ai_jobs,
             ai::jobs::resume_ai_jobs,

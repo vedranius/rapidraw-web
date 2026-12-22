@@ -16,6 +16,7 @@ test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const sidecars = new Map([['/photos/clean.raf', { exposure: 0.2 }], ['/photos/mid.raf', {}], ['/photos/heavy.raf', {}]]);
 const NOISE_OF = { 'clean.raf': 0.8, 'mid.raf': 2.0, 'heavy.raf': 4.5 };
 const calls = [];
+const eraseCalls = [];
 let lastPreview = null;
 let exportsOf = {};
 let mcp;
@@ -45,6 +46,7 @@ const bridge = async (cmd, args) => {
         mcp.onEvent('export-complete', {});
       });
       return null;
+    case 'rrweb_erase': eraseCalls.push(args); return { object: args.area.mode !== 'area', note: null, patch: { id: `e${eraseCalls.length}`, name: args.name ?? 'Quick Erase', patchData: {}, subMasks: [] } };
     case 'list_images_in_dir': return [...sidecars.keys()].map((p) => ({ path: p, rating: 0, flag: p.includes('heavy') ? null : 'pick', tags: [] }));
     default: return null;
   }
@@ -253,3 +255,26 @@ test('process sends a photo the simple fix could not save to the rescue model', 
     assert.equal(sidecars.get('/photos/stubborn.raf').exposure, -1.5);
   } finally { sidecars.delete('/photos/stubborn.raf'); }
 }));
+
+test('rapidraw_erase: each area is saved on top of the edit, can be taken away again and undone', async () => {
+  const p = '/photos/hands.raf';
+  sidecars.set(p, { exposure: 0.4 });
+  const start = json(await call('rapidraw_erase', { path: p, areas: [{ rect: [0.1, 0.1, 0.2, 0.3], name: 'Hand' }, { polygon: [[0.5, 0.5], [0.6, 0.5], [0.6, 0.7]], mode: 'area' }] }));
+  const v = await finished(start.jobId);
+  assert.equal(v.state, 'done');
+  const saved = sidecars.get(p);
+  assert.equal(saved.exposure, 0.4);
+  assert.deepEqual(saved.aiPatches.map((x) => x.name), ['Hand', 'Quick Erase']);
+  assert.equal(eraseCalls.at(-1).jsAdjustments.aiPatches.length, 1, 'the second area sees the first one erased');
+  assert.equal('name' in eraseCalls.at(-1).area, false);
+
+  await finished(json(await call('rapidraw_erase', { path: p, remove: [saved.aiPatches[0].id] })).jobId);
+  assert.deepEqual(sidecars.get(p).aiPatches.map((x) => x.name), ['Quick Erase']);
+  await call('rapidraw_job', { jobId: start.jobId, action: 'undo' });
+  assert.equal(sidecars.get(p).aiPatches?.length ?? 0, 0);
+
+  for (const areas of [[], [{}], [{ rect: [100, 100, 300, 300] }], [{ rect: [0.3, 0.1, 0.2, 0.3] }], [{ polygon: [[0, 0], [1, 1]] }]]) {
+    const r = await call('rapidraw_erase', { path: p, areas }).catch((e) => ({ isError: true, e }));
+    assert.ok(r.isError, JSON.stringify(areas));
+  }
+});
