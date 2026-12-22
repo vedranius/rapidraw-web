@@ -266,6 +266,7 @@ Izgledi: `stadium-beams`, `inferno`, `prism`, `ghost-echo`, `headliner` (treba i
   Druga putanja: `RR_PHOTOCRAFT_BIN`, `RR_GIMP_BIN`, `RR_BLENDER_BIN`. `RR_BLENDER_DEVICE=cpu` isključuje GPU.
 - **Original i uređivanje ostaju isti.** Slike idu u mapu `Studio` pokraj fotke i ništa se ne prepisuje. Već uređena
   fotka zadržava svoje uređivanje, neuređena dobije ton izgleda.
+- **Šum** se kod šumovitih fotki uklanja sam, samo na novoj slici (`denoise: "keep"` to isključuje).
 - **Veličina:** PSD sa slojevima ima 100 do 200 MB po slici. Isključi ga u panelu ili s `master: "none"` kad radiš cijelu
   seriju.
 - **Vlastiti izgled:** AI klijent ga može složiti sam (`rapidraw_apps {action: "recipe"}` opisuje format). Recept su

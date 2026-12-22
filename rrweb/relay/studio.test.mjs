@@ -65,7 +65,7 @@ test('fill puts in values and lengths', () => {
 
 // --- a whole job ---
 
-function studioWith({ failGimp, coverage = true, white = 0, edit = { exposure: 0.4, masks: [{ name: 'Mine' }] } } = {}) {
+function studioWith({ noise = 1, failGimp, coverage = true, white = 0, edit = { exposure: 0.4, masks: [{ name: 'Mine' }] } } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, 'job-'));
   const photo = path.join(dir, 'a.raf');
   fs.writeFileSync(photo, 'raw');
@@ -88,6 +88,8 @@ function studioWith({ failGimp, coverage = true, white = 0, edit = { exposure: 0
       if (o.exportMasks) fs.writeFileSync(path.join(o.folder, 'a_mask_0_alpha.png'), coverage ? maskPng : png(100, 80, () => [0, 0, 0]));
       return [{ path: p, output }];
     },
+    measureSource: async () => ({ noise }),
+    exif: async ([p]) => ({ [p]: { PhotographicSensitivity: '12800' } }),
     measureFiles: async () => [{ median: 0.3, whiteClip: seen.whites-- > 0 ? 0.6 : 0, blackClip: 0 }],
   };
   const apps = {
@@ -129,6 +131,20 @@ test('a photo that is already edited keeps its edit, an unedited one gets the gr
     const photo = s.seen.exports.find((o) => o.format === 'tiff');
     assert.equal(photo.adjustments.contrast === undefined, edited);
   }
+});
+
+test('a noisy photo is denoised for the picture, its edit stays as it was', async () => {
+  const run = async (o, spec = {}) => {
+    const s = studioWith(o);
+    await s.studio.run(s.ctx, { paths: [s.photo], looks: ['glitch'], longEdge: 1500, ...spec });
+    assert.deepEqual(s.sidecar, s.edit);
+    return s.seen.exports.find((e) => e.format === 'tiff').adjustments;
+  };
+  assert.equal((await run({ noise: 30 })).aiDenoiseEnabled, true);
+  assert.equal((await run({ noise: 0.1 })).aiDenoiseEnabled, undefined, 'a clean one is left alone');
+  assert.equal((await run({ noise: 30 }, { denoise: 'keep' })).aiDenoiseEnabled, undefined);
+  const own = { aiDenoiseEnabled: true, aiDenoiseMethod: 'bm3d', aiDenoiseAmount: 33, masks: [] };
+  assert.equal((await run({ noise: 30, edit: own })).aiDenoiseAmount, 33, 'the photographer has chosen already');
 });
 
 test('a failed look does not stop the others, and resume makes only that one', async () => {

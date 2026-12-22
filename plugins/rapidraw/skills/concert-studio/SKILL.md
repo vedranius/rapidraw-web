@@ -42,7 +42,7 @@ a layered PSD in `Studio` next to the photo. The original and its edit are not c
 | Light in odd places | another `seed` |
 | Colours fight the stage | `colors` taken from the lights in the photo |
 | The user's own edit must stay | nothing to do: an edited photo keeps its edit (`grade: "auto"`) |
-| Very noisy RAW | `denoise: "mixed"` (saved in the edit of the photo) |
+| Noise | removed by itself when the photo is noisy; stronger: `denoise: "ai"`, off: `"keep"` |
 
 Band or artist names for `title` come from the user. Never guess them, and check the spelling on the result.
 

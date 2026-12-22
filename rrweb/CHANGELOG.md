@@ -2,6 +2,17 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.20.1
+
+Studio, after a first try on real concert photos:
+
+- **Noisy photos are denoised by themselves**, by the noise measured in the photo, for the Studio picture only. The edit of the photo is never changed, and a photo whose edit already denoises keeps its setting.
+- **Neon Outline** draws a thin, smooth glowing line instead of a thick, shaky one.
+- **Headliner:** the band name is always readable. With room above the head it stands behind it, otherwise in front at the bottom. The letters look like chrome, not white.
+- **Glitch** keeps the face clean, **Prism** shows streaks of light instead of pieces of faces, the echoes of **Ghost Echo** are clear.
+- **Stadium Beams** and **Inferno:** added light falls on lit parts only, black clothes stay black.
+- Own recipes: new `line` layer and `mask: "face"`.
+
 ## 1.20.0
 
 - **New: Studio. From a RAW to a finished, spectacular concert picture in one step.** Right-click a photo → *Productivity → Studio*, pick a look, done. RapidRAW develops the photo and finds the performer, [Blender](https://www.blender.org) renders beams in haze, sparks and 3D letters, [GIMP](https://www.gimp.org) adds prism, glitch and halftone effects, and [PhotoCraft](https://github.com/storytold/photocraft) builds the layers. All are free and work without a window. Nine looks: Stadium Beams, Inferno, Prism, Ghost Echo, Headliner (the band name in 3D behind the performer), Glitch, Neon Outline, Gig Poster and Zoom Burst. Added light takes its colours from the stage lights in the photo.

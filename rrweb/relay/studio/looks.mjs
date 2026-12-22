@@ -12,7 +12,8 @@
 //   {rim: "#ff7a1a", width: "0.8%", name, opacity}                coloured light on the edges of the performer
 //   {text: "...", x, y, size, color, name}                      flat lettering
 //   {id: "<PhotoCraft command>", params}                           any PhotoCraft command, on the layer made last
-// mask: "behind" (not over the performer) or "only" (only on the performer).
+//   {line: "#ffffff", width: "0.3%", smooth: "0.6%", soft: "0.5%"}   a drawn, smoothed line around the performer
+// mask: "behind" (not over the performer), "only" (only on the performer) or "face" (everywhere but on the face).
 // "3%" anywhere in a number's place is a length relative to the photo's long edge.
 // "$x", "$y": the performer's head (0..1); "$a", "$b": the two light colours; "$title"; "$seed"; "$W", "$H": size in pixels;
 // "$dim": 0 on a dark stage to 0.8 in a bright room; "$lo", "$hi", "$gamma": levels that spread the tones evenly.
@@ -37,7 +38,7 @@ export const LOOKS = [
         { place: 'beams', name: 'Beams', blend: 'screen', opacity: 0.95, mask: 'behind', feather: '0.4%' },
         { place: 'beams', name: 'Haze in front', blend: 'screen', opacity: 0.16 },
         cmd('filter.blur.gaussianBlur', { radius: '1.5%' }),
-        { rim: '$b', name: 'Rim light', width: '0.5%', opacity: 0.42 },
+        { rim: '$b', name: 'Rim light', width: '0.5%', blend: 'colorDodge', opacity: 0.5 },
       ] },
     ],
   },
@@ -50,11 +51,13 @@ export const LOOKS = [
       { app: 'blender', kind: 'embers', scale: 0.75, params: { focus: ['$x', '$y'], seed: '$seed' }, as: 'embers' },
       { app: 'photocraft', layers: [
         ...NIGHT,
-        cmd('gradient.fill.create', { from: [0, '$H'], to: [0, 0], stops: [[0, '#ff4a08'], [0.55, '#5a1200'], [1, '#000000']], mode: 'screen', opacity: 42 }),
+        cmd('gradient.fill.create', { from: [0, '$H'], to: [0, 0], stops: [[0, '#ff4a08'], [0.55, '#5a1200'], [1, '#000000']], mode: 'screen', opacity: 20 }),
+        // on lit parts only: black clothes stay black
+        cmd('gradient.fill.create', { from: [0, '$H'], to: [0, 0], stops: [[0, '#ff6a1a'], [0.7, '#808080'], [1, '#808080']], mode: 'overlay', opacity: 45 }),
         { place: 'embers', name: 'Spark glow', blend: 'screen', opacity: 0.8, mask: 'behind', feather: '0.6%' },
         cmd('filter.blur.gaussianBlur', { radius: '1.2%' }),
         { place: 'embers', name: 'Sparks', blend: 'screen', opacity: 1, mask: 'behind', feather: '0.3%' },
-        { rim: '#ff7a1a', name: 'Fire light', width: '0.6%', opacity: 0.5 },
+        { rim: '#ff7a1a', name: 'Fire light', width: '0.6%', blend: 'colorDodge', opacity: 0.55 },
       ] },
     ],
   },
@@ -65,7 +68,7 @@ export const LOOKS = [
     steps: [
       { app: 'gimp', input: 'photo', as: 'facets', filters: [
         { op: 'gegl:mirrors', params: { 'n-segs': 5, 'c-x': '$x', 'c-y': '$y', 'o-x': 0.12, 'o-y': 0.05, 'r-angle': 24 } },
-        { op: 'gegl:motion-blur-zoom', params: { 'center-x': '$x', 'center-y': '$y', factor: 0.06 } },
+        { op: 'gegl:motion-blur-zoom', params: { 'center-x': '$x', 'center-y': '$y', factor: 0.2 } },
       ] },
       { app: 'photocraft', layers: [
         { place: 'facets', name: 'Prism facets', blend: 'lighten', opacity: 0.85, mask: 'behind', feather: '2.5%', expand: '1%' },
@@ -84,38 +87,36 @@ export const LOOKS = [
     steps: [
       { app: 'photocraft', layers: [
         ...NIGHT,
-        { copy: 'performer', name: 'Echo far left', blend: 'screen', opacity: 0.5, dx: '-19%', zoom: 1.06, mask: 'behind', feather: '0.6%' },
+        { copy: 'performer', name: 'Echo far left', blend: 'screen', opacity: 0.7, dx: '-19%', zoom: 1.06, mask: 'behind', feather: '0.6%' },
         cmd('image.adjustments.levels', { inWhite: 120, gamma: 1.25 }),
-        cmd('filter.blur.motionBlur', { angle: 0, distance: '4%' }),
+        cmd('filter.blur.motionBlur', { angle: 0, distance: '2.2%' }),
         cmd('image.adjustments.gradientMap', { stops: [[0, '#000000'], [0.65, '$a'], [1, '#ffffff']] }),
-        { copy: 'performer', name: 'Echo far right', blend: 'screen', opacity: 0.5, dx: '19%', zoom: 1.06, mask: 'behind', feather: '0.6%' },
+        { copy: 'performer', name: 'Echo far right', blend: 'screen', opacity: 0.7, dx: '19%', zoom: 1.06, mask: 'behind', feather: '0.6%' },
         cmd('image.adjustments.levels', { inWhite: 120, gamma: 1.25 }),
-        cmd('filter.blur.motionBlur', { angle: 0, distance: '4%' }),
+        cmd('filter.blur.motionBlur', { angle: 0, distance: '2.2%' }),
         cmd('image.adjustments.gradientMap', { stops: [[0, '#000000'], [0.65, '$b'], [1, '#ffffff']] }),
-        { copy: 'performer', name: 'Echo left', blend: 'screen', opacity: 0.75, dx: '-9.5%', zoom: 1.03, mask: 'behind', feather: '0.6%' },
+        { copy: 'performer', name: 'Echo left', blend: 'screen', opacity: 0.95, dx: '-9.5%', zoom: 1.03, mask: 'behind', feather: '0.6%' },
         cmd('image.adjustments.levels', { inWhite: 140, gamma: 1.2 }),
-        cmd('filter.blur.motionBlur', { angle: 0, distance: '2%' }),
+        cmd('filter.blur.motionBlur', { angle: 0, distance: '0.9%' }),
         cmd('image.adjustments.gradientMap', { stops: [[0, '#000000'], [0.65, '$a'], [1, '#ffffff']] }),
-        { copy: 'performer', name: 'Echo right', blend: 'screen', opacity: 0.75, dx: '9.5%', zoom: 1.03, mask: 'behind', feather: '0.6%' },
+        { copy: 'performer', name: 'Echo right', blend: 'screen', opacity: 0.95, dx: '9.5%', zoom: 1.03, mask: 'behind', feather: '0.6%' },
         cmd('image.adjustments.levels', { inWhite: 140, gamma: 1.2 }),
-        cmd('filter.blur.motionBlur', { angle: 0, distance: '2%' }),
+        cmd('filter.blur.motionBlur', { angle: 0, distance: '0.9%' }),
         cmd('image.adjustments.gradientMap', { stops: [[0, '#000000'], [0.65, '$b'], [1, '#ffffff']] }),
       ] },
     ],
   },
   {
     id: 'headliner', title: 'Headliner', needs: ['photocraft', 'blender'], subject: true, wantsTitle: true,
-    description: 'Poster: the band name in 3D chrome letters, lit by the stage colours, standing behind the performer. Needs title.',
+    description: 'Poster: the band name in 3D chrome letters, lit by the stage colours, behind the performer\'s head or, without room above it, in front at the bottom. Needs title.',
     grade: { ...STAGE, contrast: 24, vignetteAmount: -35 },
     steps: [
-      { app: 'blender', kind: 'title', scale: 1, params: { text: '$title', colors: ['$a', '$b'], center: [0.5, '$titleY'], style: '$titleStyle' }, as: 'title' },
+      { app: 'blender', kind: 'title', scale: 1, params: { text: '$title', colors: ['$a', '$b'], center: [0.5, '$titleY'], style: '$titleStyle', maxHeight: 0.24 }, as: 'title' },
       { app: 'photocraft', layers: [
         ...NIGHT,
-        { place: 'title', name: 'Title glow', blend: 'screen', opacity: 0.3, mask: 'behind', feather: '0.3%' },
+        { place: 'title', name: 'Title glow', blend: 'screen', opacity: 0.16, mask: '$titleMask', feather: '0.3%' },
         cmd('filter.blur.gaussianBlur', { radius: '2.2%' }),
-        { place: 'title', name: 'Title', blend: 'normal', opacity: 1, mask: 'behind', feather: '0.12%', fixed: true },
-        // the performer hides a letter or two of the big name: small, it can always be read
-        { text: '$title', name: 'Name', y: 0.95, size: '3.2%', color: '#ffffff' },
+        { place: 'title', name: 'Title', blend: 'normal', opacity: 1, mask: '$titleMask', feather: '0.12%', fixed: true },
       ] },
     ],
   },
@@ -127,8 +128,8 @@ export const LOOKS = [
       { app: 'gimp', input: 'photo', as: 'torn', filters: [{ op: 'gegl:shift', params: { shift: '3%', direction: 'horizontal', seed: '$seed' } }, { op: 'gegl:pixelize', params: { 'size-x': '1.6%', 'size-y': '0.12%' } }] },
       { app: 'photocraft', layers: [
         { place: 'torn', name: 'Torn lines', blend: 'lighten', opacity: 0.9, mask: 'behind', feather: '1.2%' },
-        { copy: 'photo', name: 'Red shift', blend: 'normal', opacity: 1, dx: '-0.9%', channels: [true, false, false] },
-        { copy: 'photo', name: 'Blue shift', blend: 'normal', opacity: 1, dx: '0.9%', channels: [false, false, true] },
+        { copy: 'photo', name: 'Red shift', blend: 'normal', opacity: 1, dx: '-0.9%', channels: [true, false, false], mask: 'face' },
+        { copy: 'photo', name: 'Blue shift', blend: 'normal', opacity: 1, dx: '0.9%', channels: [false, false, true], mask: 'face' },
       ] },
     ],
   },
@@ -140,9 +141,10 @@ export const LOOKS = [
       { app: 'photocraft', layers: [
         ...NIGHT,
         cmd('gradient.fill.create', { from: [0, 0], to: ['$W', '$H'], stops: [[0, '$a'], [1, '$b']], mode: 'multiply', opacity: 60 }),
-        { copy: 'performer', name: 'Neon', blend: 'normal', opacity: 1, fixed: true },
-        cmd('layer.layerStyle.outerGlow', { color: '$a', opacity: 90, blend: 'screen', size: '3.2%', spread: 8 }),
-        cmd('layer.layerStyle.stroke', { color: '#ffffff', size: '0.22%', position: 'outside', opacity: 95 }),
+        { copy: 'performer', name: 'Performer', blend: 'normal', opacity: 1, fixed: true },
+        { line: '$a', name: 'Neon haze', width: '1.6%', smooth: '0.7%', soft: '1.8%', opacity: 0.75 },
+        { line: '$a', name: 'Neon glow', width: '0.45%', smooth: '0.7%', soft: '0.3%', opacity: 1 },
+        { line: '#ffffff', name: 'Neon tube', width: '0.14%', smooth: '0.7%', soft: '0.03%', opacity: 0.95, fixed: true },
         { rim: '$b', name: 'Neon on the body', width: '0.6%', opacity: 0.45 },
       ] },
     ],

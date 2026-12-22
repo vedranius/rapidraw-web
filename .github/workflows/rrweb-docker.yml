@@ -4,7 +4,8 @@
 name: rapidraw-web docker
 
 # The release is published by rrweb-release.yml with GITHUB_TOKEN, which does not trigger `release` events,
-# so this runs when that workflow has finished successfully.
+# so this runs when that workflow has finished. One platform without a build (GitHub often has no free macOS runner) makes it
+# "failure" although the release is out, so what counts is that the release exists.
 on:
   workflow_run:
     workflows: ['rapidraw-web release']
@@ -22,16 +23,19 @@ permissions:
 jobs:
   image:
     # not for a beta: its tag is in the title of the release run (run-name)
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && !contains(github.event.workflow_run.display_title, '-beta.') && !contains(github.event.workflow_run.head_branch, '-beta.')) }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion != 'cancelled' && !contains(github.event.workflow_run.display_title, '-beta.') && !contains(github.event.workflow_run.head_branch, '-beta.')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Release
         id: rel
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ github.event.workflow_run.head_branch }}
         run: |
           TAG="${{ github.event.inputs.tag }}"
           [ -n "$TAG" ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          case "$BUILT" in rapidraw-v*) [ "$BUILT" = "$TAG" ] || { echo "$BUILT was not published"; exit 1; } ;; esac
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           IMAGE="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr A-Z a-z)/rapidraw-web"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
