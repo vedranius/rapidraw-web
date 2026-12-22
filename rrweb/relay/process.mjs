@@ -14,6 +14,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { exportSettings, outputFormat, baseFolders, measureEdge, checkBasis, companions } from './export.mjs';
 
 export const MODES = {
   none: 'very fast: no denoise (only colour noise reduction on very noisy frames)',
@@ -185,10 +186,20 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
     try { return (await measureFiles([f], edge))[0]; } finally { fsp.rm(f, { force: true }).catch(() => {}); }
   }
 
+  /** The automatic check of one export (export.mjs checkBasis); a file the server cannot decode is judged by its develop */
+  async function measureExport(p, adj, file, basis, { edge, denoise, before, grain }) {
+    if (basis === 'file') {
+      const [m] = await measureFiles([file], edge);
+      if (!m.error || !/\.avif$/i.test(file)) return { m, checked: 'file', issues: judge(m, { denoise, before, grain }) };
+    }
+    // only brightness: a preview may show the photo without its denoise
+    const m = await measureSource(p, adj, edge);
+    return { m, checked: 'preview', issues: judge(m, {}) };
+  }
+
   // ---- export, one call of RapidRAW's batch export, waiting for its events ------------------------------------
   async function exportPhotos(ctx, paths, opts) {
-    const { folder, format = 'jpeg', quality = 90, longEdge, fastDenoise = true, preserveTimestamps = false, filenameTemplate = null, stripGps = false,
-      exportMasks = false, adjustments = null } = opts; // adjustments: develop the (single) photo with these instead of its saved edit
+    const { folder, adjustments = null, sequence } = opts; // adjustments: develop the (single) photo with these instead of its saved edit
     if (!folder || !path.isAbsolute(folder)) throw new Error('export.folder must be an absolute folder on the server');
     try { await bridge('create_folder', { path: folder }); } catch (e) { if (!/exist/i.test(String(e.message))) throw e; }
     const results = new Map(paths.map((p) => [p, { path: p }]));
@@ -198,7 +209,11 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
       if (event === 'batch-export-progress' && payload?.path && results.has(payload.path)) {
         Object.assign(results.get(payload.path), { output: payload.output ?? undefined, error: payload.error ?? undefined });
         ctx?.log?.(`exported ${path.basename(payload.path)}${payload.error ? `: ${payload.error}` : ''}`);
-      } else if (event === 'export-complete') resolveDone('complete');
+      } else if (event === 'export-complete') {
+        // onConflict: RapidRAW names no file for the photos it left alone
+        if (payload?.skipped) for (const r of results.values()) if (!r.output && !r.error) r.skipped = true;
+        resolveDone('complete');
+      }
       else if (event === 'export-cancelled') resolveDone('cancelled');
       else if (event === 'export-error') resolveDone('error');
     };
@@ -206,14 +221,9 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
     ctx?.onCancel?.(() => bridge('cancel_export', {}).catch(() => {}));
     try {
       await bridge('export_images', {
-        paths, outputFolderOrFile: folder, isExplicitFilePath: false, baseOriginFolders: [],
-        exportSettings: {
-          filenameTemplate, jpegQuality: quality, tiffBitDepth: 16, keepMetadata: true, preserveTimestamps, stripGps,
-          resize: longEdge ? { mode: 'longEdge', value: longEdge, dontEnlarge: true } : null, border: null, pad: null,
-          watermark: null, exportMasks, preserveFolders: false, destinationType: 'customFolder', subfolder: '',
-          fastDenoise: !!(fastDenoise && longEdge),
-        },
-        outputFormat: format === 'jpeg' ? 'jpg' : format, currentEditPath: adjustments ? paths[0] : null, currentEditAdjustments: adjustments,
+        paths, outputFolderOrFile: folder, isExplicitFilePath: false, baseOriginFolders: baseFolders(opts),
+        exportSettings: exportSettings(opts, sequence),
+        outputFormat: outputFormat(opts), currentEditPath: adjustments ? paths[0] : null, currentEditAdjustments: adjustments,
       });
       // a photo that needs AI denoise at full size can take minutes; nothing else bounds this but cancel
       const hardLimit = setTimeout(() => rejectDone(new Error('export did not finish within 30 min per photo')), paths.length * 30 * 60 * 1000);
@@ -259,7 +269,8 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
       // 2. per photo: masks, denoise by noise, export, check, fix
       let i = done.size;
       // noise is compared at the size it is exported at (a smaller export hides noise)
-      const edge = Math.min(2048, exp?.longEdge || 2048);
+      const edge = measureEdge(exp);
+      const basis = exp && qa ? checkBasis(exp) : 'none';
       for (const p of todo) {
         ctx.checkCancelled();
         const t0 = Date.now();
@@ -291,24 +302,29 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
           } else { r.denoise = adj.aiDenoiseEnabled ? adj.aiDenoiseMethod ?? 'ai' : 'none'; counts.keep++; }
 
           if (exp) {
-            let [out] = await exportPhotos(ctx, [p], exp);
-            if (out.error || !out.output) throw new Error(out.error || 'export wrote no file');
-            r.output = out.output;
-            if (qa) {
-              let [m] = await measureFiles([out.output], edge);
-              const issues = judge(m, { denoise: r.denoise, before, grain: adj.grainAmount ?? 0 });
-              r.qa = { median: round(m.median), whiteClip: round(m.whiteClip), blackClip: round(m.blackClip), noise: round(m.noise), grid: round(m.gridScore), issues: issues.map((x) => x.kind) };
+            const mine = { ...exp, sequence: { index: paths.indexOf(p), total: paths.length } };
+            // a second export replaces the first one
+            const again = async (old) => {
+              for (const f of [old, ...companions(exp, old)]) await fsp.rm(f, { force: true });
+              const [o] = await exportPhotos(ctx, [p], mine);
+              if (o.error || !o.output) throw new Error(o.error || 'export wrote no file');
+              r.output = o.output;
+            };
+            const look = (denoise) => measureExport(p, adj, r.output, basis, { edge, denoise, before, grain: adj.grainAmount ?? 0 });
+            const [out] = await exportPhotos(ctx, [p], mine);
+            if (out.skipped) r.skipped = true;
+            else if (out.error || !out.output) throw new Error(out.error || 'export wrote no file');
+            else r.output = out.output;
+            if (r.output && basis !== 'none') {
+              let { m, issues, checked } = await look(r.denoise);
+              r.qa = { median: round(m.median), whiteClip: round(m.whiteClip), blackClip: round(m.blackClip), noise: round(m.noise), grid: round(m.gridScore), issues: issues.map((x) => x.kind), ...(checked === 'file' ? {} : { checked }) };
               let left = [];
               const patch = autoFix ? issues.map((x) => fixFor(x, adj, m)).filter(Boolean).reduce((a, b) => ({ ...a, ...b }), {}) : {};
               if (Object.keys(patch).length) {
                 ctx.log(`${path.basename(p)}: ${issues.map((x) => x.kind).join(', ')} → fixing and exporting again`);
                 adj = await patchPhoto(p, patch);
-                await fsp.rm(out.output, { force: true });
-                [out] = await exportPhotos(ctx, [p], exp);
-                if (out.error || !out.output) throw new Error(out.error || 'export wrote no file');
-                r.output = out.output;
-                [m] = await measureFiles([out.output], edge);
-                const after = judge(m, { denoise: adj.aiDenoiseEnabled ? adj.aiDenoiseMethod : 'none', before, grain: adj.grainAmount ?? 0 });
+                await again(r.output);
+                const { issues: after } = await look(adj.aiDenoiseEnabled ? adj.aiDenoiseMethod : 'none');
                 fixes.push({ path: p, issues: issues.map((x) => `${x.kind}: ${x.detail}`), patch, remaining: after.map((x) => x.kind) });
                 r.fixed = patch;
                 r.qa.after = after.map((x) => x.kind);
@@ -322,12 +338,8 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
                   const fix = await rescuer({ path: p, adjustments: adj, issues: left });
                   if (fix?.patch && Object.keys(fix.patch).length) {
                     adj = await patchPhoto(p, fix.patch);
-                    await fsp.rm(r.output, { force: true });
-                    const [again] = await exportPhotos(ctx, [p], exp);
-                    if (again.error || !again.output) throw new Error(again.error || 'export wrote no file');
-                    r.output = again.output;
-                    const [m2] = await measureFiles([again.output], edge);
-                    const still = judge(m2, { denoise: adj.aiDenoiseEnabled ? adj.aiDenoiseMethod : 'none', before, grain: adj.grainAmount ?? 0 });
+                    await again(r.output);
+                    const { issues: still } = await look(adj.aiDenoiseEnabled ? adj.aiDenoiseMethod : 'none');
                     r.rescued = { patch: fix.patch, why: fix.why, model: fix.model, remaining: still.map((x) => x.kind) };
                     left = still;
                   } else r.rescued = { patch: null, why: fix?.why ?? 'no change proposed', model: fix?.model };
@@ -336,6 +348,7 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
               if (left.length) problems.push({ path: p, issues: left.map((x) => `${x.kind}: ${x.detail}`) });
             }
           }
+          if (r.output) r.bytes = await fsp.stat(r.output).then((x) => x.size, () => undefined);
           r.ok = true;
           // learn this server's speed per method, for the estimates offered next time
           if (exp && r.denoise) {
@@ -358,7 +371,7 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
     } finally {
       if (resume) bridge('resume_ai_jobs', {}).catch(() => {});
     }
-    return { photos: paths.length, denoise: counts, exported: ctx.job.results.filter((r) => r.output).length, fixes, problems,
+    return { photos: paths.length, denoise: counts, exported: ctx.job.results.filter((r) => r.output).length, skipped: ctx.job.results.filter((r) => r.skipped).length || undefined, fixes, problems,
       rescued: ctx.job.results.filter((r) => r.rescued).map((r) => ({ path: r.path, ...r.rescued })),
       failed: ctx.job.results.filter((r) => r.ok === false).map((r) => ({ path: r.path, error: r.error })) };
   }

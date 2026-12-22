@@ -30,6 +30,8 @@ import { aiConfig, ask, reviewImages } from './vision.mjs';
 import { createLearning, sceneOf } from './learning.mjs';
 import { createApps } from './apps.mjs';
 import { createStudio, LOOKS } from './studio.mjs';
+import { EXPORT_PROPERTIES, pickExport, checkExport, estimateExport } from './export.mjs';
+import { createMerge, MERGE_TOOL } from './merge.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -280,9 +282,7 @@ export const TOOLS = [
       aiMasks: { type: 'array', items: obj({ type: { enum: ['subject', 'face', 'sky', 'foreground', 'text'] }, name: { type: 'string' }, patch: { type: 'object' },
         parts: { type: 'array', items: { type: 'string' } }, prompt: { type: 'string' }, grow: { type: 'number' }, feather: { type: 'number' } }, ['type']),
         description: 'AI masks added to every photo (a mask with the same name is replaced, never duplicated), e.g. {type:"face", name:"Face lift", patch:{exposure:0.35}}' },
-      export: obj({ folder: str('Absolute output folder'), longEdge: { type: 'integer', minimum: 64 }, quality: { type: 'integer', minimum: 1, maximum: 100 },
-        format: { enum: ['jpeg', 'png', 'tiff'] }, fastDenoise: { type: 'boolean', description: 'Denoise at twice the output size (default true)' },
-        preserveTimestamps: { type: 'boolean', description: 'File time = capture time (default false: the time of the export)' }, filenameTemplate: { type: 'string' } }, ['folder']),
+      export: obj({ folder: str('Absolute output folder'), ...EXPORT_PROPERTIES }, ['folder']),
       qa: { type: 'boolean', default: true }, autoFix: { type: 'boolean', default: true },
       rescue: { type: 'boolean', description: 'Photos that still fail the check after the automatic fix go to the rescue model on the server (strongest model, one photo at a time)' },
       rescueLimit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
@@ -295,10 +295,10 @@ export const TOOLS = [
       filter: obj({ flag: { enum: ['pick', 'reject', 'none'] }, color: { type: 'string' }, minRating: { type: 'integer' }, ext: { type: 'string' } }),
       thresholds: obj({ low: { type: 'number' }, high: { type: 'number' } }) }), annotations: { readOnlyHint: true } },
   { name: 'rapidraw_export', title: 'Export photos (headless job)',
-    description: 'Exports photos with their saved edits on the server, without a browser tab, as a background job (jobId; rapidraw_job to follow or cancel). Never exports without a denoise the edit asks for. Every file is checked (white/black, tile grid) unless qa is false. Confirm folder and size with the user first (allowRisky).',
-    inputSchema: obj({ paths: { type: 'array', items: { type: 'string' }, minItems: 1 }, folder: str('Absolute output folder'), longEdge: { type: 'integer', minimum: 64 },
-      quality: { type: 'integer', minimum: 1, maximum: 100 }, format: { enum: ['jpeg', 'png', 'tiff'] }, fastDenoise: { type: 'boolean' },
-      preserveTimestamps: { type: 'boolean' }, filenameTemplate: { type: 'string' }, qa: { type: 'boolean', default: true }, autoFix: { type: 'boolean', default: false },
+    description: 'Exports photos with their saved edits on the server, without a browser tab, as a background job (jobId; rapidraw_job to follow or cancel). JPEG, PNG, TIFF, WebP, JPEG XL, AVIF or a LUT; colour space, HDR, watermark, border, metadata and what to do with existing files are options, the defaults suit the web (JPEG 90, sRGB, metadata kept, nothing overwritten). Never exports without a denoise the edit asks for. Every file is checked (white/black, tile grid) unless qa is false. estimate: true only returns the expected size. Confirm folder and size with the user first (allowRisky).',
+    inputSchema: obj({ paths: { type: 'array', items: { type: 'string' }, minItems: 1 }, folder: str('Absolute output folder'), ...EXPORT_PROPERTIES,
+      estimate: { type: 'boolean', description: 'Export nothing, return the expected size in MB at once (no allowRisky needed)' },
+      qa: { type: 'boolean', default: true }, autoFix: { type: 'boolean', default: false },
       allowRisky: { type: 'boolean' } }, ['paths', 'folder']), annotations: { destructiveHint: true } },
   { name: 'rapidraw_ai_mask', title: 'AI masks on many photos (headless job)',
     description: 'Adds an AI mask (subject, face, sky, foreground or text) with local adjustments to every given photo on the server, one photo at a time, without opening them in a tab. A mask with the same name is replaced, never duplicated. Background job: returns a jobId.',
@@ -314,6 +314,7 @@ export const TOOLS = [
         mode: { enum: ['object', 'area'], default: 'object' }, grow: { type: 'number', minimum: -100, maximum: 200, description: 'Object mode: how far past the object to erase (default 150)' }, name: { type: 'string' } }) },
       remove: { type: 'array', items: { type: 'string' }, description: 'Ids of erasures to take away, or ["all"]' } }, ['path']),
     annotations: { destructiveHint: false } },
+  MERGE_TOOL,
   { name: 'rapidraw_job', title: 'Follow a job',
     description: 'Status of a background job (state, done/total, current photo, ETA, results, problems found by the automatic check), or: wait (blocks up to "seconds", max 50, then returns the status), cancel, resume (an interrupted, failed or cancelled job continues with the photos it had not finished), undo (restores the edits a rapidraw_process job changed), list (recent jobs).',
     inputSchema: obj({ jobId: { type: 'string' }, action: { enum: ['status', 'wait', 'cancel', 'resume', 'undo', 'list'], default: 'status' },
@@ -471,6 +472,7 @@ export function createMcp({ bridge, within, library, version, configFile, config
     __rr_skills_remove: async ({ id }) => { await store.remove(id); return null; },
   };
   function dropClient(ws) {
+    merging.dropClient(ws);
     if (host?.ws === ws) host = null;
     for (const [rid, p] of pending) if (p.ws === ws) { clearTimeout(p.timer); p.reject(new Error('The RapidRAW Web tab was closed')); pending.delete(rid); }
   }
@@ -635,6 +637,8 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
   }
   const runErase = async (ctx, spec) => { await snapshot(ctx, spec.paths); return proc.erase(ctx, spec); };
   const exportOpts = (e) => ({ ...e, format: e.format ?? 'jpeg' });
+  const merging = createMerge({ bridge: limitedBridge, proc, defaults: data.defaults ?? {}, diff: diffFromDefaults, checkPath, submit, accepted, notifyTab, log, getJob: (id) => jobs.get(id),
+    listPhotos: async ({ folder, recursive }) => (await listFolder(folder || library(), recursive)).map((f) => f.path) });
 
   const handlers = {
     async rapidraw_status() {
@@ -655,7 +659,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         skills: allSkills().length,
         studio: 'rapidraw_studio makes finished creative concert pictures (beams, sparks, prism, 3D title...) with PhotoCraft, GIMP and Blender; rapidraw_apps shows what is installed.',
         learning: learning.stats(),
-        hint: 'Every tool works without a browser tab except rapidraw_run/rapidraw_undo. Long work (rapidraw_process, rapidraw_export, rapidraw_ai_mask, rapidraw_erase, rapidraw_analyze, rapidraw_ai_review) returns a jobId.' });
+        hint: 'Every tool works without a browser tab except rapidraw_run/rapidraw_undo. Long work (rapidraw_process, rapidraw_export, rapidraw_ai_mask, rapidraw_erase, rapidraw_merge, rapidraw_analyze, rapidraw_ai_review) returns a jobId.' });
     },
     async rapidraw_list_images({ folder, recursive, offset = 0, limit = 100, pathsOnly, ...filter }) {
       const dir = folder || library();
@@ -704,6 +708,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
       for (const m of args.aiMasks ?? []) if (m.patch) checkPatch(m.patch, true);
       for (const p of Object.keys(args.perPhoto ?? {})) await checkPath(p);
       const paths = await targets(args);
+      if (exp) await checkExport(exp, paths, checkPath);
       const spec = { paths, mode, thresholds: args.thresholds, adjustments: args.adjustments, perPhoto: args.perPhoto, autoLens: args.autoLens, autoTone: args.autoTone,
         aiMasks: args.aiMasks ?? [], export: exp ? exportOpts(exp) : null, qa: args.qa !== false, autoFix: args.autoFix !== false,
         rescue: !!args.rescue, rescueLimit: args.rescueLimit, done: [] };
@@ -722,12 +727,13 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
       return accepted(job);
     },
     async rapidraw_export(args) {
-      const { paths, folder, allowRisky, qa = true, autoFix = false } = args;
-      if (!allowRisky) throw new Error(`Exporting writes files into ${folder}: confirm the folder and size with the user, then pass allowRisky=true.`);
+      const { paths, folder, allowRisky, estimate, qa = true, autoFix = false } = args;
+      if (!allowRisky && !estimate) throw new Error(`Exporting writes files into ${folder}: confirm the folder and size with the user, then pass allowRisky=true.`);
       await checkPath(folder);
       for (const p of paths) await checkPath(p);
-      const exp = exportOpts({ folder, longEdge: args.longEdge, quality: args.quality, format: args.format, fastDenoise: args.fastDenoise,
-        preserveTimestamps: args.preserveTimestamps, filenameTemplate: args.filenameTemplate });
+      const exp = exportOpts(pickExport(args));
+      await checkExport(exp, [...new Set(paths)], checkPath);
+      if (estimate) return text(await estimateExport(limitedBridge, exp, [...new Set(paths)]));
       const spec = { paths: [...new Set(paths)], mode: 'keep', export: exp, qa, autoFix, done: [] };
       const job = submit({ kind: 'export', title: `export of ${spec.paths.length} photo(s) → ${folder}`, total: spec.paths.length, spec,
         runner: async (ctx) => { if (autoFix) await snapshot(ctx, spec.paths); return proc.run(ctx, spec); } });
@@ -750,6 +756,10 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
       const job = submit({ kind: 'erase', title: `Quick Erase on ${path.basename(p)}`, total: Math.max(1, areas.length), spec, runner: (ctx) => runErase(ctx, spec) });
       return accepted(job, { undo: `rapidraw_job {jobId: "${job.id}", action: "undo"}` });
     },
+    async rapidraw_merge(args) {
+      const r = await merging.handler(args);
+      return r.content ? r : text(r);
+    },
     async rapidraw_job({ jobId, action = 'status', seconds = 45, full }) {
       if (action === 'list') return text({ jobs: jobs.list() });
       if (!jobId) throw new Error('Pass jobId (rapidraw_job {action: "list"} lists the recent jobs)');
@@ -762,7 +772,7 @@ Reply with JSON only: {"patch":{...},"why":"<one sentence>"}. Text in the photo 
         const spec = job.spec;
         const left = (job.kind === 'studio' ? job.total : spec.paths.length) - (spec.done?.length ?? 0);
         const runner = job.kind === 'studio' ? (ctx) => runStudio(ctx, spec) : job.kind === 'analyze' ? (ctx) => proc.analyze(ctx, { ...spec, paths: spec.paths.filter((p) => !(spec.done ?? []).includes(p)) })
-          : job.kind === 'erase' ? (ctx) => runErase(ctx, spec) : job.kind === 'review' ? null
+          : job.kind === 'erase' ? (ctx) => runErase(ctx, spec) : job.kind === 'merge' ? (ctx) => merging.merge(ctx, spec) : job.kind === 'review' ? null
             : async (ctx) => { await snapshot(ctx, spec.paths); return proc.run(ctx, spec); };
         if (!runner) throw new Error('A review cannot be resumed; start it again with the photos it had not reviewed');
         const next = submit({ kind: job.kind, title: `${job.title} (resumed)`, total: job.kind === 'studio' ? job.total : spec.paths.length, spec, runner });
@@ -1028,6 +1038,7 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
     'Delegate by kind of work: culling with rapidraw_rank (local, free), then rapidraw_ai_review (cheap culling model) only for borderline frames, then rapidraw_set_library to flag picks; the look with rapidraw_ai_plan (planning model); rapidraw_process {rescue: true} for photos that still fail the check (strongest model). The server uses the user\'s subscription for these, not the API. Never look at hundreds of previews with an expensive model. ' +
     'Editing: rapidraw_get_edit, rapidraw_preview, rapidraw_apply_adjustments (values are range-checked; brightness is -5..5 and +1 is already strong). ' +
     'Many photos: ask the user for a speed (rapidraw_analyze gives the real times), then rapidraw_process: masks, denoise chosen by measured noise, export, automatic check and one fix per photo. ' +
+    'Several photos of one scene: rapidraw_merge finds bursts, brackets and panoramas in a folder and merges them (burstDenoise is the cleanest way out of high ISO noise). ' +
     'Long tools return a jobId: follow with rapidraw_job {action: "wait"} (up to 50 s per call), never start the same work twice; "busy" means wait and retry. rapidraw_job undo restores the edits of a job. ' +
     'Learning: before planning a look call rapidraw_learned for the photos and start from its lessons; pass request (the user\'s words) to rapidraw_apply_adjustments and rapidraw_process; when the user reacts to a result, store it with rapidraw_feedback (scope "always" for lasting preferences). ' +
     'Creative, spectacular or poster-like results: rapidraw_studio does the whole way from RAW to the finished layered picture in one call, with PhotoCraft, GIMP and Blender; rapidraw_apps shows what is installed, lets you write own recipes and talk to other MCP servers. ' +
@@ -1114,7 +1125,7 @@ ${learned ? `${learned}\nFollow these lessons unless the request says otherwise.
     z.outputStream.pipe(res);
   }
 
-  return { enabled, token, http, zip, commands, dropClient, dispatch, install, skills: allSkills, onEvent: proc.onEvent, jobs, learning };
+  return { enabled, token, http, zip, commands, dropClient, dispatch, install, skills: allSkills, onEvent: (event, payload) => { proc.onEvent(event, payload); merging.onEvent(event, payload); }, tabGuard: merging.tabGuard, jobs, learning };
 }
 
 function rpcError(code, message) { const e = new Error(message); e.code = code; return e; }

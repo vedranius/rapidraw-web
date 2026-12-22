@@ -520,6 +520,8 @@ wssClient.on('connection', (ws, req) => {
       ws.send(JSON.stringify({ id, error: 'The folder on the computer you are browsing from is not connected. Open RapidRAW Web in Chrome or Edge on that computer (Files → This computer → Reconnect).' }));
       return;
     }
+    const answer = mcp.tabGuard(cmd, ws); // a merge of an MCP job and one of a tab must not end each other
+    if (answer) { ws.send(JSON.stringify({ id, ...answer })); return; }
     if (cmd === 'read_exif_for_paths' && Array.isArray(args?.paths)) {
       exif.readExif(args.paths).then(
         (result) => ws.send(JSON.stringify({ id, result: result ?? null })),
