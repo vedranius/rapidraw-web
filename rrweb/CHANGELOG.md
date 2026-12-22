@@ -2,6 +2,16 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.21.0
+
+- **Upstream RapidRAW v1.7.4 and everything after it is included** (39 commits): AI object removal that takes shadows and reflections along, a *Match camera* switch that starts RAWs with the look of the camera's own JPEG, HEIC on Linux, one brush with normal, flow and smart modes, offline drives in the library, much less graphics memory for the foreground mask, better focus stacks shot handheld, a 3D camera move for stills in video projects, and more. Details are in RapidRAW's README.
+- **Quick Erase for AI clients, without an open tab:** `rapidraw_erase` takes a photographer's hand, a mic stand or a sign out of a photo. The client marks the place on the preview, RapidRAW finds the object and fills the gap. Works on RAWs and on rotated or cropped photos, can be undone, and earlier erasures can be taken away again.
+- **Culling can also judge the picture, not only its sharpness.** `rapidraw_rank` has a new `aesthetic` option (concert, portrait, sport, landscape, general): a local CLIP model prefers clean, well lit frames over ones blocked by hands and heads, seen from behind or empty. Soft frames and closed eyes still lose. Off by default; the first use downloads about 600 MB. It cannot compare two expressions, `rapidraw_ai_review` does that.
+- **Four new skills:** *Wedding Day*, *Sport Action*, *Natural Landscape* and *Night Sky*, in the AI Editor and for AI clients.
+- **Beta versions for those who want them early:** *Files → Updates… → Also offer beta versions* (or `RR_UPDATE_CHANNEL=beta`). Off by default, and a newer stable version always wins. The dialog now also says when GitHub can't be reached.
+- **Fixed: after a server restart every preview of the open photo failed** until it was opened again. The tab now notices the restart and opens the photo by itself.
+- **AI masks and erasures take about a quarter of the space** in the `.rrdata` files, without any loss. Files stay readable by desktop RapidRAW.
+
 ## 1.20.1
 
 Studio, after a first try on real concert photos:
