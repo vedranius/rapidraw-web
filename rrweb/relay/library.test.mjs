@@ -229,3 +229,11 @@ test('compareStates looks into groups and masks', () => {
   assert.deepEqual(compareStates({ hsl: { reds: { hue: 1 } }, masks: [m(1, 'Face', 0.1), m(2, 'Sky', 0)] }, deepMerge({ hsl: { reds: { hue: 5 } } }, { masks: [m(1, 'Face', 0.3), m(3, 'Hand', 0)] })),
     { 'hsl.reds.hue': [1, 5], 'mask Face: exposure': [0.1, 0.3], 'mask Sky': ['present', 'removed'], 'mask Hand': ['-', 'added'] });
 });
+
+test('an export into a folder that does not exist yet is accepted, outside the photo folders it is not', async () => {
+  const { call } = setup();
+  const ok = await call('export', { paths: [a], folder: path.join(lib, 'web', 'new'), allowRisky: true });
+  assert.ok(ok.jobId, JSON.stringify(ok));
+  await call('job', { jobId: ok.jobId, action: 'cancel' });
+  assert.match((await call('export', { paths: [a], folder: '/etc/new', allowRisky: true })).error, /Outside/);
+});

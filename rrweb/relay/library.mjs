@@ -214,7 +214,7 @@ export function createLibrary({ bridge, within, library, dataDir, defaults = {},
       if (e.code !== 'ENOENT') throw e;
       const root = rootOf(source, await roots({ probe: true }));
       if (root?.state === 'offline') throw Object.assign(new Error(`${root.path} is not connected right now, so ${path.basename(source)} cannot be read or changed. Its photos can still be searched with rapidraw_library. Ask the user to connect the drive and try again. Nothing was changed.`), { offline: true });
-      throw new Error(`Not found: ${source}${root ? '' : ' (if it is on an external drive, the drive may not be connected)'}. Nothing was changed.`);
+      throw Object.assign(new Error(`Not found: ${source}${root ? '' : ' (if it is on an external drive, the drive may not be connected)'}. Nothing was changed.`), { code: 'ENOENT' }); // checkFolder (export.mjs) looks for the first folder that exists
     }
     // RapidRAW refuses changes until it has noticed that a drive is connected again (it looks once a minute)
     if (Date.now() - lately.at > 1000) lately = { at: Date.now(), offline: (await roots()).filter((r) => r.state === 'offline') };
