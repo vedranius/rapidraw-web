@@ -80,6 +80,11 @@ i učitaj u *Settings → Capabilities → Skills*.
 | `rapidraw_job` | stanje posla, `wait` (do 50 s), `cancel`, `resume`, `undo`, `list` | ne |
 | `rapidraw_rank` | boduje cijelu mapu AI cullingom (kompozicija, svjetlo, oštrina, scena), izbacuje duplikate iz burstova i mutne, vraća najboljih N s ISO-m; s `aesthetic` ocjenjuje i samu sliku (vidi dolje) | ne |
 | `rapidraw_set_library` | oznaka pick/reject, zvjezdice, boja, tagovi za više fotki odjednom (`includePairs`: i JPG para RAW-a) | ne |
+| `rapidraw_library` | pretraga cijelog kataloga po EXIF-u, ocjeni, ključnim riječima i tekstu, popis vrijednosti (datumi, aparati, mjesta), indeksiranje mape, duplikati s prijedlogom koji ostaje | ne |
+| `rapidraw_albums` | albumi, pametni albumi i grupe: popis, sadržaj, izrada, dodavanje, micanje, preimenovanje, brisanje albuma (nikad fotki) | ne |
+| `rapidraw_metadata` | naslov, opis, autor, copyright, mjesto i ključne riječi za cijeli set odjednom | ne |
+| `rapidraw_keywords` | stablo ključnih riječi (izrada, preimenovanje, premještanje, spajanje); **posao**: prijedlozi za fotke | ne |
+| `rapidraw_snapshots` | snimke stanja uređivanja, varijante, usporedba (i slikom), vraćanje, povijest, virtualne kopije | ne |
 | `rapidraw_commands` | katalog naredbi AI Editora i (s `reference: true`) svi ključevi i rasponi | ne |
 | `rapidraw_run` | plan naredbi AI Editora, korak po korak, sa snapshotom za undo (`async`: vraća jobId) | **da** |
 | `rapidraw_undo` | vraća sidecare na stanje prije `rapidraw_run` | **da** |
@@ -115,10 +120,53 @@ usporedi svaku fotku s opisima dobrih i loših kadrova te scene:
 - Odgovor po fotki ima `score` (ukupno), `technical` i `aesthetic` (0 do 1). Ako CLIP ne radi, poredak ostaje tehnički, a
   razlog piše u `aestheticNote`.
 
+### Biblioteka, albumi, metapodaci i snimke stanja
+
+**Pretraga.** Katalog radi nad mapama koje su mu dodane. `rapidraw_library {action: "index"}` doda mapu (zadano:
+fotobiblioteku) kao "Add folder" u aplikaciji i čita je u pozadini; bez toga se može pretraživati samo zadana mapa
+(`folder`), a pametni albumi i popisi vrijednosti ne rade. Sintaksa (ista kao u tražilici aplikacije):
+
+```
+type:raw iso>=3200 taken:2026-11-08              svi uvjeti vrijede
+(rating>=4 OR flag:pick) -flag:reject            OR velikim slovima, minus negira
+folder:"2026-11 Kreator" kw:"Bands|Kreator"      ključna riječ kao putanja
+focal:70..200 shutter<1/500 lens:50-140          rasponi, tekst sadrži
+taken>30d  added:7d  edited:no  caption:tekst    starije od 30 dana, zadnjih 7 dana
+```
+
+Nepoznato polje RapidRAW traži kao običan tekst; alat to javi u `warnings`.
+
+**Duplikati** (`action: "duplicates"`): grupe s istim podacima slike, uz `keep` i razlog (`why`). Prvo odlučuje rad na fotki
+(oznaka, uređivanje, ocjena, album), zatim mapa i ime. Grupe s `review` nisu jasne (obje kopije uređene, ista snimka
+u drugoj datoteci). Ništa se ne briše; `reject: true` samo stavi oznaku reject na ostale kopije jasnih grupa s te
+stranice, a `undo` je vraća.
+
+**Potpis i opis cijelog seta** jednim pozivom; upisuje se u sidecar i u svaki kasniji export:
+
+```json
+{"action": "write", "folder": "/foto/2026-11-08 Kreator", "query": "flag:pick", "title": "Kreator",
+ "caption": "Kreator, Tvornica kulture, Zagreb, 8. 11. 2026.", "creator": "Ime Prezime", "copyright": "© 2026 Ime Prezime",
+ "venue": "Tvornica kulture", "city": "Zagreb", "country": "Croatia", "countryCode": "HRV",
+ "addKeywords": ["Bands > Kreator"], "perPhoto": {"/foto/2026-11-08 Kreator/DSCF1234.RAF": {"caption": "Mille Petrozza"}}}
+```
+
+**Snimke stanja.** `create` spremi trenutno uređivanje ("Before") jedne fotke ili seta, s `variants` i do 8 varijanti bez
+promjene fotke; `compare` s `preview: true` pokaže dva stanja; `restore` prvo sam spremi stanje prije vraćanja, pa se
+uvijek može natrag. `copy` napravi virtualnu kopiju: putanja `<datoteka>?vc=<id>` radi u svim alatima.
+
+**Vraćanje.** Upis metapodataka, brisanje albuma ili snimke te promjene ključnih riječi vraćaju `undoId`; `{action: "undo", undoId}`
+istog alata vraća staro (čuva se zadnjih 60, u mapi `mcp-undo` konfiguracije).
+
+**Disk koji nije spojen.** Njegove fotke se i dalje mogu tražiti (`offline: true`), ali promjene se odbiju prije nego
+išta bude zapisano, s porukom koji disk nedostaje. Nakon spajanja RapidRAW ga primijeti u roku od minute
+(`{action: "status", seconds: 50}` čeka).
+
 ### Sigurnost
 
 - Rizični koraci (`library.export`, `settings.reset`, `app.setting`) odbijaju se bez `allowRisky: true`, pa ih AI
   mora izričito zatražiti (i pitati tebe).
+- Brisanje albuma, ključne riječi, snimke stanja ili virtualne kopije također traži `allowRisky: true`. Fotke se ovim
+  alatima ne mogu obrisati.
 - Putanje izvan mapa s fotografijama se odbijaju; nepoznate naredbe i nepoznati adjustment ključevi također.
 - **Token**: programi na istom računalu ne trebaju token. Sve ostalo (drugo računalo, reverse proxy ili tunel
   poput `tailscale serve` ili cloudflared, preglednik) treba `Authorization: Bearer <token>` (ili `?token=`).
