@@ -1,9 +1,9 @@
 ---
 name: clean-portrait
-description: "Natural skin, soft highlight roll-off and a gentle local lift for portrait or wedding photographs. Edits the photo in RapidRAW through the rapidraw MCP server."
+description: "Natural skin, soft highlight roll-off and a gentle local lift for portrait photographs. Edits the photo in RapidRAW through the rapidraw MCP server."
 metadata:
   title: "Clean Portrait"
-  triggers: "portrait, portret, wedding, vjenčanje, headshot, model, bride, groom, skin, koža, lice"
+  triggers: "portrait, portret, headshot, model, bride, groom, skin, koža, lice"
   rapidraw-commands: "photo.inspect, photo.auto-tone, photo.auto-lens, photo.auto-straighten, photo.histogram, photo.denoise, photo.ai-mask, photo.prompt-style, settings.patch, photo.crop"
 ---
 

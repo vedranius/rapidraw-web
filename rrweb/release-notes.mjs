@@ -4,8 +4,9 @@
 //   node rrweb/release-notes.mjs rapidraw-v1.6.4-web-v1.1.0 > notes.md      (GH_TOKEN opcionalno, za GitHub API)
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { WEB_VERSION, compareVersions as cmp, isBeta, packageVersion } from './relay/version.mjs';
 
-const TAG_RE = /^rapidraw-(v.+)-web-v(\d+\.\d+\.\d+)$/;
+const TAG_RE = new RegExp(`^rapidraw-(v.+)-web-v(${WEB_VERSION})$`);
 const tag = process.argv[2] ?? '';
 if (!TAG_RE.test(tag)) throw new Error('usage: node rrweb/release-notes.mjs rapidraw-vX.Y.Z-web-vA.B.C');
 const [, up, web] = TAG_RE.exec(tag);
@@ -13,7 +14,6 @@ const REPO = 'https://github.com/vedranius/rapidraw-web';
 const LAYER = ['rrweb', '.github/README.md', '.github/workflows/rrweb-release.yml', '.github/workflows/rrweb-sync.yml',
   ':(exclude)rrweb/VERSION']; // commit koji samo podiže verziju nije promjena
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 const source = (t) => /main@([0-9a-f]{7,40})/.exec(git('tag', '--list', '--format=%(contents)', t))?.[1] ?? t;
 const changesIn = (range) => git('log', '--no-merges', '--format=- %s', ...range, '--', ...LAYER);
 
@@ -29,13 +29,16 @@ const releases = git('tag', '--list', 'rapidraw-v*-web-v*').split('\n').filter((
 const byUp = (a, b) => a.up.localeCompare(b.up, undefined, { numeric: true });
 // ista web verzija već objavljena na starijem RapidRAW-u → ovo je samo novi RapidRAW
 const same = releases.filter((r) => r.web === web && byUp(r, { up }) < 0).sort(byUp).pop();
-const older = releases.filter((r) => cmp(r.web, web) < 0).sort((a, b) => cmp(b.web, a.web))[0];
+// stabilna verzija broji promjene od prethodne stabilne (dakle i one iz svojih beta verzija), beta od bilo koje
+const older = releases.filter((r) => cmp(r.web, web) < 0 && (isBeta(web) || !isBeta(r.web))).sort((a, b) => cmp(b.web, a.web))[0];
 const legacy = git('tag', '--list', 'v*-web', '--sort=-v:refname').split('\n').filter(Boolean)[0]; // stara shema vX.Y.Z-web
 
-// ručno napisana sekcija u CHANGELOG-u ima prednost pred popisom commitova
+// ručno napisana sekcija u CHANGELOG-u ima prednost pred popisom commitova; beta može koristiti sekciju završne verzije
 const changelog = (() => {
   try {
-    const m = readFileSync('rrweb/CHANGELOG.md', 'utf8').split(/^## /m).find((sec) => sec.startsWith(`${web}\n`) || sec.startsWith(`${web} `));
+    const sections = readFileSync('rrweb/CHANGELOG.md', 'utf8').split(/^## /m);
+    const find = (v) => sections.find((sec) => sec.startsWith(`${v}\n`) || sec.startsWith(`${v} `));
+    const m = find(web) ?? find(web.split('-beta.')[0]);
     return m?.slice(m.indexOf('\n') + 1).trim() || null;
   } catch { return null; }
 })();
@@ -53,9 +56,13 @@ if (same) {
   changes = '- First rapidraw-web release.';
 }
 
+if (isBeta(web)) {
+  changes = `**This is a beta version**, for trying new features early. Only servers with *Also offer beta versions* turned on update to it.\n\n${changes}`;
+}
+
 process.stdout.write(readFileSync('rrweb/RELEASE_NOTES.md', 'utf8')
   .replaceAll('{{UPSTREAM_TAG}}', () => up)
   .replaceAll('{{UPSTREAM_TITLE}}', () => title)
   .replaceAll('{{WEB_VERSION}}', () => web)
-  .replaceAll('{{PKG_VERSION}}', () => `${up.replace(/^v/, '')}+web.${web}`)
+  .replaceAll('{{PKG_VERSION}}', () => packageVersion(up.replace(/^v/, ''), web))
   .replaceAll('{{RRWEB_CHANGES}}', () => changes));

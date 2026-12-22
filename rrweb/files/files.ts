@@ -72,11 +72,12 @@ const tbody = el('tbody');
 const summary = el('span');
 const message = el('span', { class: 'rrf-msg' });
 const drop = el('div', { class: 'rrf-drop' }, 'Drop files to upload them into this folder');
+const versionLine = el('p', { class: 'rrf-ver' }, TAG);
 const panel = el('div', { id: 'rrf', hidden: true },
   el('aside', {}, el('div', { class: 'rrf-h' }, 'Photo folders'), rootsBox,
     el('p', { class: 'rrf-note' }, 'Your photo library and the folders you open in RapidRAW are listed here.'),
     remoteBox,
-    el('p', { class: 'rrf-ver' }, TAG)),
+    versionLine),
   el('section', {},
     crumbs,
     el('div', { class: 'rrf-bar' }, b.up, b.refresh, sep(), b.upload, b.mkdir, sep(), b.download, sep(),
@@ -93,7 +94,7 @@ mountProgress(tabs);
 mountAdjustProgress();
 // the exact version, as the tag and release on GitHub
 tabs.append(el('a', { class: 'rrf-tag', href: `https://github.com/vedranius/rapidraw-web/releases/tag/${TAG}`, target: '_blank', rel: 'noopener', title: 'rapidraw-web version: open the release on GitHub' }, TAG));
-mountUpdate(tabs);
+mountUpdate(tabs, versionLine);
 mountRemote(remoteBox, { open: (p) => load(p), refresh: () => { if (isOpen) load(listing.path, [...selected]); } });
 
 function setMessage(text = '', error = false) {

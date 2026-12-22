@@ -1,4 +1,4 @@
-# After every release: install the previous release on each platform and update it to the new one with the in-app
+# After every stable release: install the previous release on each platform and update it to the new one with the in-app
 # updater (the installed relay/update.mjs, run by the installed Node.js), then check the new version is in place.
 name: rapidraw-web update test
 
@@ -24,7 +24,8 @@ env:
 
 jobs:
   plan:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # not for a beta: its tag is in the title of the release run (run-name)
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && !contains(github.event.workflow_run.display_title, '-beta.') && !contains(github.event.workflow_run.head_branch, '-beta.')) }}
     runs-on: ubuntu-latest
     outputs:
       from: ${{ steps.p.outputs.from }}
@@ -35,7 +36,7 @@ jobs:
         run: |
           TO=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           FROM="${{ github.event.inputs.from }}"
-          [ -n "$FROM" ] || FROM=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '[.[]|select(.draft|not)|.tag_name]|map(select(test("^rapidraw-v.*-web-v")))|.[1]')
+          [ -n "$FROM" ] || FROM=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '[.[]|select((.draft or .prerelease)|not)|.tag_name]|map(select(test("^rapidraw-v.*-web-v")))|.[1]')
           echo "from=$FROM" >> "$GITHUB_OUTPUT"; echo "to=$TO" >> "$GITHUB_OUTPUT"; echo "web=${TO##*-web-v}" >> "$GITHUB_OUTPUT"
           echo "Update test: $FROM -> $TO"
 
