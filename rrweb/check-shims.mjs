@@ -21,6 +21,9 @@ const exportsOf = (mod) => {
 };
 
 const problems = [];
+// the web build must send every one of them to its shim: a missing alias builds fine, but the page stays blank (1.19.0)
+const viteConfig = readFileSync('rrweb/vite.web.config.mjs', 'utf8');
+for (const [mod, shim] of Object.entries(SHIMS)) if (!viteConfig.includes(`'${mod}': '${shim}'`)) problems.push(`${mod} is missing in the shims of rrweb/vite.web.config.mjs`);
 const re = /import\s+(type\s+)?(?:\{([^}]*)\}|\*\s+as\s+\w+|\w+)\s+from\s*['"](@tauri-apps\/[\w/-]+)['"]/g;
 // the UI's own code, and Tauri plugin packages it uses (their JS imports @tauri-apps/* too)
 const plugins = existsSync('node_modules') ? readdirSync('node_modules').filter((d) => d.startsWith('tauri-plugin-')).map((d) => join('node_modules', d)) : [];

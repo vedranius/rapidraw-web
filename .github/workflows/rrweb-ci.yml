@@ -39,6 +39,9 @@ jobs:
           curl -fsS http://127.0.0.1:8791/ | grep -q '<div id="root"' || { cat relay.log; exit 1; }
           js=$(cd rrweb/dist-web && ls assets/index-*.js | head -1)
           curl -fsS -H 'Accept-Encoding: br' -D - -o /dev/null "http://127.0.0.1:8791/$js" | grep -qi '^content-encoding: br' || { echo 'UI not compressed'; exit 1; }
+          # the page really starts: a script error at startup leaves an empty (blank) page
+          google-chrome --headless=new --no-sandbox --disable-gpu --timeout=20000 --virtual-time-budget=15000 --dump-dom http://127.0.0.1:8791/ > page.html 2> chrome.log || true
+          grep -q '<div id="root"><' page.html || { echo 'the UI is blank'; tail -20 chrome.log; exit 1; }
           # a photo the browser already has comes back as 304 Not Modified, not the whole file again
           head -c 200000 /dev/urandom > /tmp/photos/a.jpg
           tag=$(curl -fsS -D - -o /dev/null "http://127.0.0.1:8791/files?path=/tmp/photos/a.jpg" | tr -d '\r' | sed -n 's/^[Ee][Tt]ag: //p')

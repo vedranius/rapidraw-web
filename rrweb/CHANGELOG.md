@@ -2,6 +2,10 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.19.1
+
+- **Fixed: the web UI of 1.19.0 stayed blank in the browser** (#71, thanks to `stefan-buildSCI` for the report and the cause). A Tauri module that upstream started to use was not replaced by its web version. The build check now fails when such a replacement is missing, and CI opens the page in a real browser before a release.
+
 ## 1.19.0
 
 - **Upstream RapidRAW v1.7.3 and everything after it is included** (112 more commits on upstream `main`, 219 in total since 28 November): face- and eye-aware culling with a review view, hierarchical keywords and keyword suggestions, undoable library actions, a faster parallel JPEG encoder for thumbnails, capture sharpening, object tracking and more for video. Where upstream rewrote something rapidraw-web had its own version of (culling, metadata undo, thumbnail encoding), upstream's version is now used and our layer sits on top of it.

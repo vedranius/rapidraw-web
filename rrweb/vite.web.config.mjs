@@ -10,6 +10,7 @@ const pkg = JSON.parse(readFileSync(r('../src-tauri/tauri.conf.json'), 'utf8'));
 const shims = {
   '@tauri-apps/api/core': 'core', '@tauri-apps/api/event': 'event',
   '@tauri-apps/api/window': 'window', '@tauri-apps/api/path': 'path',
+  '@tauri-apps/api/webview': 'webview',
   '@tauri-apps/api/app': 'app', '@tauri-apps/plugin-dialog': 'dialog',
   '@tauri-apps/plugin-os': 'os', '@tauri-apps/plugin-process': 'process',
   '@tauri-apps/plugin-shell': 'shell', '@tauri-apps/plugin-http': 'http',
