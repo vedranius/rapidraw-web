@@ -1,9 +1,13 @@
 # rapidraw-web release. Tag = rapidraw-v<RapidRAW>-web-v<web> (npr. rapidraw-v1.6.4-web-v1.2.0),
 # kreira ga rrweb-sync.yml (nova web verzija u rrweb/VERSION ili novi RapidRAW release).
+# Beta: tag rapidraw-v…-web-v1.21.0-beta.1 (grana beta, rrweb-sync.yml) objavljuje se kao GitHub prerelease: nikad
+# "latest", bez Docker :latest i bez update testa; nude je samo serveri s uključenim beta kanalom (relay/update.mjs).
 # Paketi: verzija <RapidRAW>+web.<web> (rrweb/version.mjs); fajlovi: <tag>_<os>_<arch>.<ext>.
 # Ručno: s tagom = ponovni build i objava tog releasea; bez taga = probni build odabrane grane BEZ objave
 # (paketi ostaju kao artefakti runa), npr. za provjeru nove platforme prije releasea.
 name: rapidraw-web release
+# rrweb-docker.yml i rrweb-update-test.yml po ovom naslovu prepoznaju beta tag (i kod ručnog pokretanja)
+run-name: rapidraw-web release ${{ inputs.tag || github.ref_name }}
 
 on:
   push:
@@ -240,7 +244,8 @@ jobs:
           name: ${{ env.TAG }}
           body_path: notes.md
           files: dist/*
-          make_latest: true
+          prerelease: ${{ contains(env.TAG, '-beta.') }}
+          make_latest: ${{ !contains(env.TAG, '-beta.') }}
 
   report-failure:
     needs: [fuse, server, bridge-linux, bridge-windows, bridge-macos, release]

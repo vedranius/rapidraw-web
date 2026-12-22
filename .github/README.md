@@ -73,7 +73,7 @@ Where it is *not* faster: each preview has to travel over the network, which tak
 
 Download from the [Releases](https://github.com/vedranius/rapidraw-web/releases) page. Any GPU with Vulkan, DX12 or Metal works, including integrated Intel graphics.
 
-**Updates:** from v1.16.0 on, a green **Update** badge appears at the top of the page (and in the RapidRAW Web window on the server) when a new release is out. It shows what's new, and **Update now** downloads, verifies and installs it on the server; RapidRAW Web restarts and the page reconnects by itself.
+**Updates:** from v1.16.0 on, a green **Update** badge appears at the top of the page (and in the RapidRAW Web window on the server) when a new release is out. It shows what's new, and **Update now** downloads, verifies and installs it on the server; RapidRAW Web restarts and the page reconnects by itself. To try new features earlier, turn on **Files → Updates… → Also offer beta versions**; it is off by default, and turning it off never installs an older version.
 
 ### Windows x64: all-in-one installer
 
@@ -276,9 +276,10 @@ src-tauri/target/release/rapidraw-web-bridge      # start it (or, with the relay
 
 This repository is a GitHub fork of [CyberTimon/RapidRAW](https://github.com/CyberTimon/RapidRAW). A release carries two versions: **`rapidraw-v<RapidRAW>-web-v<rapidraw-web>`**, e.g. `rapidraw-v1.6.6-web-v1.15.0` is based on RapidRAW `v1.6.6` with version `1.15.0` of this web layer. The web layer has its own version in [`rrweb/VERSION`](../rrweb/VERSION), so it can ship several updates for the same RapidRAW release.
 
-Every release is built from the current `main` commit, including RapidRAW, the `rrweb/` layer and this fork's AI layer, and published by `rrweb-release.yml`. Releases come from two places (`rrweb-sync.yml`):
+Every release is built from the current `main` commit, including RapidRAW, the `rrweb/` layer and this fork's AI layer, and published by `rrweb-release.yml`. Releases come from three places (`rrweb-sync.yml`):
 - **A new web version**: raising `rrweb/VERSION` on `main` (e.g. `1.15.0` → `1.15.1`) tags and releases that commit right away. The release notes use the matching section from the changelog.
 - **A new RapidRAW release**: a daily job merges upstream `main` and tags the merged `main` with the current web version.
+- **A beta**: raising `rrweb/VERSION` to e.g. `1.21.0-beta.1` on the `beta` branch tags that commit and publishes a GitHub *prerelease*. Only servers with the beta switch turned on are offered it; it never becomes the latest release or the Docker `:latest` image. When the beta is good, merge it into `main` with `rrweb/VERSION` set to `1.21.0`; `main` releases only final versions.
 
 What changed in each web version: [CHANGELOG](../rrweb/CHANGELOG.md). What the AI layer adds: [`AI_EDITOR.md`](../AI_EDITOR.md).
 

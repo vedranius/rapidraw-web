@@ -17,6 +17,7 @@
 //   RR_VERBOSE=1              log every IPC call and the file operations of on-demand folders
 //   RR_TAG                    this release (rapidraw-v…-web-v…), passed by the bridge: enables one-click updates (update.mjs)
 //   RR_NO_UPDATE=1            don't check GitHub for updates; RR_UPDATE_REPO (vedranius/rapidraw-web) where to check
+//   RR_UPDATE_CHANNEL         stable or beta (also prereleases); overrides the choice in the browser (kept in RR_CONFIG)
 //   RR_MCP=0                  turns off the MCP server for AI clients at /mcp (mcp.mjs)
 //   RR_MCP_TOKEN              token for MCP clients on other computers (default: generated, kept in RR_CONFIG)
 // FUSE calls made by the relay itself (Files tab on a folder from a browsing computer) and their answers share the
@@ -246,10 +247,11 @@ function sendChannel(owner, local, payload) {
 const CONFIG = process.env.RR_CONFIG;
 let config = {};
 try { if (CONFIG && fs.existsSync(CONFIG)) config = JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch (e) { console.warn(`[relay] ${CONFIG}: ${e.message}`); }
+const saveConfig = () => { if (CONFIG) fs.writeFileSync(CONFIG, JSON.stringify(config, null, 2)); };
 function setLibrary(p) {
   if (!fs.statSync(p).isDirectory()) throw new Error('not a folder');
   config.library = fs.realpathSync(p);
-  if (CONFIG) fs.writeFileSync(CONFIG, JSON.stringify(config, null, 2));
+  saveConfig();
   files.invalidate();
   console.log(`[relay] photo library: ${config.library}`);
 }
@@ -297,6 +299,8 @@ function loadDone(f) {
 const updater = createUpdater({
   work: remote.work,
   headless: HEADLESS,
+  channel: config.updateChannel,
+  saveChannel: (ch) => { config.updateChannel = ch; saveConfig(); },
   quitBridge: () => bridge?.send(JSON.stringify({ rr: 'quit' })),
   notify: (st) => {
     broadcast({ event: 'rr-update', payload: st });
@@ -307,6 +311,7 @@ const updateCommands = {
   __rr_update_status: () => updater.view(),
   __rr_update_check: () => updater.check(true),
   __rr_update_apply: () => updater.apply(),
+  __rr_update_channel: ({ channel }) => updater.setChannel(channel),
 };
 // MCP server for AI clients (mcp.mjs); plans run in an open RapidRAW Web tab (src/agent/McpHost.tsx)
 const mcp = createMcp({
@@ -315,7 +320,7 @@ const mcp = createMcp({
   library: () => config.library ?? null,
   configFile: CONFIG,
   config,
-  saveConfig: () => { if (CONFIG) fs.writeFileSync(CONFIG, JSON.stringify(config, null, 2)); },
+  saveConfig,
   dataDir: process.env.RR_MCP_DIR ?? (CONFIG ? path.dirname(CONFIG) : path.join(os.homedir(), '.rapidraw-web')),
 });
 const LOCAL = { ...progressCommands, ...updateCommands, ...mcp.commands, __rr_home: () => os.homedir(), __rr_ping: () => Date.now(), ...files.commands, ...remote.commands };
