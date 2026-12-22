@@ -2,6 +2,15 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.20.2
+
+Studio, after a second try on four concert RAWs (ISO 6400 to 12800):
+
+- **Noise is now removed on dark RAWs too.** They measured clean, because their noise shows only when the look brightens the photo; the ISO counts now as well. `denoise: "bm3d"` or `"ai"` always runs when asked for.
+- **The head is found by RapidRAW's face mask**, and without a visible face by the outline of the body. A raised arm is no longer taken for the head, which moved the effects and the band name.
+- **Glitch** keeps the whole head clean, also in profile.
+- **Light in one colour** gets a neighbouring colour (red with amber, blue with cyan) instead of the opposite one.
+
 ## 1.20.1
 
 Studio, after a first try on real concert photos:

@@ -365,7 +365,7 @@ export const TOOLS = [
       colors: { type: 'array', items: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, minItems: 1, maxItems: 2, description: 'Colours of the added light, e.g. ["#ff3b6b", "#2ec8ff"]; default: the stage light of the photo' },
       strength: { type: 'number', minimum: 0.2, maximum: 1.5, default: 1, description: 'Below 1 subtler, above 1 wilder' },
       grade: { enum: ['auto', 'always', 'never'], default: 'auto', description: 'Develop with the grade of the look: auto only when the photo has no edit yet, always also over an edit, never' },
-      denoise: { enum: ['auto', 'keep', 'none', 'bm3d', 'mixed', 'ai'], default: 'auto', description: 'For this picture only, the edit of the photo is not changed. auto: by measured noise, unless the edit already denoises; keep: as in the edit; the others as in rapidraw_process' },
+      denoise: { enum: ['auto', 'keep', 'none', 'bm3d', 'mixed', 'ai'], default: 'auto', description: 'For this picture only, the edit of the photo is not changed. auto: by measured noise and ISO, unless the edit already denoises; keep: as in the edit; the others as in rapidraw_process' },
       subject: { enum: ['foreground', 'subject', 'text'], default: 'foreground', description: 'AI mask that finds the performer; use text with subjectPrompt when foreground takes the wrong person' },
       subjectPrompt: str('With subject "text": who, e.g. "guitarist on the left"'),
       longEdge: { type: 'integer', minimum: 800, maximum: 8000, default: 3000 }, quality: { type: 'integer', minimum: 60, maximum: 100, default: 93 },

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { LOOKS, analyseMask, checkRecipe, createStudio, fill, readPng, stageColors, toneVars, tones } from './studio.mjs';
+import { LOOKS, analyseFaces, analyseMask, checkRecipe, createStudio, fill, hsv, readPng, stageColors, toneVars, tones } from './studio.mjs';
 import { cleanEnv, createApps } from './apps.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-studio-test-'));
@@ -46,6 +46,34 @@ test('the performer, the light colours and the tones are read from the pixels', 
   assert.ok(v.dim >= 0 && v.dim <= 0.82 && v.lo < v.hi);
 });
 
+test('a raised arm is not the head, and the face mask gives the biggest face', () => {
+  const round = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 < r * r;
+  const singer = (x, y) => round(x, y, 100, 60, 15) || (x > 75 && x < 125 && y > 78) || (x > 66 && x < 78 && y > 12 && y < 100);
+  const { head, headSize } = analyseMask(readPng(png(200, 160, (x, y) => (singer(x, y) ? [255, 255, 255] : [0, 0, 0]))));
+  assert.ok(Math.abs(head[0] - 0.5) < 0.04 && Math.abs(head[1] - 60 / 160) < 0.06, `head at ${head}`);
+  assert.ok(headSize > 0.05 && headSize < 0.16, `size ${headSize}`);
+  const faces = analyseFaces(readPng(png(200, 160, (x, y) => (round(x, y, 30, 30, 4) || round(x, y, 140, 60, 12) ? [255, 255, 255] : [0, 0, 0]))));
+  assert.ok(Math.abs(faces.head[0] - 0.7) < 0.01 && Math.abs(faces.head[1] - 0.36) < 0.02);
+  assert.equal(analyseFaces(readPng(png(20, 20, () => [0, 0, 0]))), null);
+});
+
+test('one light colour gets a neighbour, not its opposite', () => {
+  const hueOf = (c) => hsv(...[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)))[0];
+  for (const rgb of [[220, 20, 20], [20, 60, 220], [200, 30, 220]]) {
+    const [a, b] = stageColors(readPng(png(40, 40, () => rgb))).map(hueOf);
+    const d = Math.abs(a - b);
+    assert.ok(Math.min(d, 360 - d) <= 65 && a !== b, `${rgb}: ${a} and ${b}`);
+  }
+});
+
+test('without a face the head comes from the outline, and the edit stays as it was', async () => {
+  const s = studioWith({ face: false });
+  const out = await s.studio.run(s.ctx, { paths: [s.photo], looks: ['glitch'], longEdge: 1500 });
+  assert.equal(out.failed.length, 0);
+  assert.equal(s.ctx.job.results[0].performer.face, undefined);
+  assert.deepEqual(s.sidecar, s.edit);
+});
+
 test('every built-in look is a valid recipe and names the programs it needs', () => {
   for (const l of LOOKS) assert.deepEqual([...checkRecipe(l)].sort(), [...l.needs].sort(), l.id);
 });
@@ -65,7 +93,7 @@ test('fill puts in values and lengths', () => {
 
 // --- a whole job ---
 
-function studioWith({ noise = 1, failGimp, coverage = true, white = 0, edit = { exposure: 0.4, masks: [{ name: 'Mine' }] } } = {}) {
+function studioWith({ noise = 1, iso = 200, face = true, failGimp, coverage = true, white = 0, edit = { exposure: 0.4, masks: [{ name: 'Mine' }] } } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, 'job-'));
   const photo = path.join(dir, 'a.raf');
   fs.writeFileSync(photo, 'raw');
@@ -73,7 +101,7 @@ function studioWith({ noise = 1, failGimp, coverage = true, white = 0, edit = { 
   let sidecar = structuredClone(edit);
   const bridge = async (cmd, args) => {
     if (cmd === 'load_metadata') return { adjustments: structuredClone(sidecar) };
-    if (cmd === 'rrweb_resolve_ai') return [{ ok: true }];
+    if (cmd === 'rrweb_resolve_ai') return [face || !sidecar.masks.some((m) => m.name === 'Studio face') ? { ok: true } : { ok: false, error: 'No faces found' }];
     if (cmd === 'save_metadata_and_update_thumbnail') { sidecar = args.adjustments; seen.saved = args.adjustments; }
     return null;
   };
@@ -89,7 +117,7 @@ function studioWith({ noise = 1, failGimp, coverage = true, white = 0, edit = { 
       return [{ path: p, output }];
     },
     measureSource: async () => ({ noise }),
-    exif: async ([p]) => ({ [p]: { PhotographicSensitivity: '12800' } }),
+    exif: async ([p]) => ({ [p]: { PhotographicSensitivity: String(iso) } }),
     measureFiles: async () => [{ median: 0.3, whiteClip: seen.whites-- > 0 ? 0.6 : 0, blackClip: 0 }],
   };
   const apps = {
@@ -142,6 +170,9 @@ test('a noisy photo is denoised for the picture, its edit stays as it was', asyn
   };
   assert.equal((await run({ noise: 30 })).aiDenoiseEnabled, true);
   assert.equal((await run({ noise: 0.1 })).aiDenoiseEnabled, undefined, 'a clean one is left alone');
+  assert.equal((await run({ noise: 0.6, iso: 12800 })).aiDenoiseMethod, 'ai', 'a dark RAW measures clean, its ISO tells');
+  assert.equal((await run({ noise: 0.6, iso: 6400 })).aiDenoiseMethod, 'bm3d');
+  assert.equal((await run({ noise: 0.6 }, { denoise: 'ai' })).aiDenoiseMethod, 'ai', 'asked for by name it always runs');
   assert.equal((await run({ noise: 30 }, { denoise: 'keep' })).aiDenoiseEnabled, undefined);
   const own = { aiDenoiseEnabled: true, aiDenoiseMethod: 'bm3d', aiDenoiseAmount: 33, masks: [] };
   assert.equal((await run({ noise: 30, edit: own })).aiDenoiseAmount, 33, 'the photographer has chosen already');
