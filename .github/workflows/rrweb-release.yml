@@ -120,7 +120,13 @@ jobs:
       - run: node rrweb/bundle/prepare.mjs
       - name: Version
         run: if [ -n "$TAG" ]; then node rrweb/version.mjs --check "$TAG"; else node rrweb/version.mjs; fi
-      - run: npx tauri build --bundles deb,rpm,appimage --config rrweb/tauri.bridge.json --config rrweb/tauri.version.json --config rrweb/bundle/tauri.bundle.json
+      # build.rs skida ONNX Runtime s Hugging Facea; kad mreža zapne, drugi pokušaj nastavlja od prevedenog
+      - run: |
+          for i in 1 2 3; do
+            npx tauri build --bundles deb,rpm,appimage --config rrweb/tauri.bridge.json --config rrweb/tauri.version.json --config rrweb/bundle/tauri.bundle.json && exit 0
+            echo "::warning::Build failed (attempt $i)"; sleep 30
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: bridge-linux-${{ matrix.arch }}
@@ -151,7 +157,13 @@ jobs:
       - name: Version
         shell: bash
         run: if [ -n "$TAG" ]; then node rrweb/version.mjs --check "$TAG"; else node rrweb/version.mjs; fi
-      - run: npx tauri build --bundles nsis --config rrweb/tauri.bridge.json --config rrweb/tauri.version.json --config rrweb/bundle/tauri.bundle.json
+      - shell: bash
+        run: |
+          for i in 1 2 3; do
+            npx tauri build --bundles nsis --config rrweb/tauri.bridge.json --config rrweb/tauri.version.json --config rrweb/bundle/tauri.bundle.json && exit 0
+            echo "::warning::Build failed (attempt $i)"; sleep 30
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: bridge-windows-x64
