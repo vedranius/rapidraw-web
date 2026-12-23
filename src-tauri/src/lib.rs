@@ -40,6 +40,7 @@ mod render;
 mod retouch;
 mod rrweb_aesthetic;
 mod rrweb_erase;
+mod rrweb_merge;
 mod rrweb_tools;
 mod style_profile;
 mod video;

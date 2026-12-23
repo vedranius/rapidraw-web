@@ -275,8 +275,9 @@ RAW-ova (uređuje se kao RAW), 16-bitni TIFF iz ostalih.
 - `burstDenoise`: 2 do 64 fotke istog bursta u jednu čistu. Za ISO 6400 i više to je najčišći rezultat: 4 fotke
   prepolove šum i ništa ne izmisle. Ono što se miče uzima se iz najoštrije fotke. `noise` u sažetku pokazuje šum prije i
   poslije. RapidRAW spojeni DNG ne izoštrava pri razvijanju kao RAW, pa mu po potrebi dodaj malo oštrine.
-  Nema ni ugrađeni JPEG prema kojem RapidRAW usklađuje boje RAW-a (`cameraMatch`), pa kreće blaži i s nešto drugačijim
-  bojama nego pojedina fotka (vrijedi za svaki DNG iz spajanja).
+  Boje i kontrast kreću kao na pojedinoj fotki, jer DNG nosi JPEG iz aparata od najoštrije fotke (`cameraMatch`). DNG iz
+  ostalih spajanja ga nema, pa kreće blaži i s nešto drugačijim bojama. Izvođač koji se jako miče uzet je iz jedne
+  fotke i ima njezin šum: tada je bolje denoisati jednu fotku.
 - `panorama`: `projection`, `boundaryWarp`, `exposureCompensation`; `hdr`: bracket; `longExposure`: burst u tragove
   svjetla; `focusStack`: `method` `detail` ili `smooth`.
 

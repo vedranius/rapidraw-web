@@ -76,6 +76,7 @@ pub fn contribution(
         energy.extend(e);
         low.extend(l);
     }
+    let rejection = crate::rrweb_merge::moving_areas(model, reference, &low, rejection);
     let spread = max_filter(&Raster::from_data(width, height, 1, rejection), SPREAD);
     let weights = gaussian_blur(&spread, FEATHER)
         .data
