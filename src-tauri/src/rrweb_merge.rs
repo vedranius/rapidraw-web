@@ -367,7 +367,13 @@ mod tests {
 
     #[test]
     fn a_frame_gets_the_light_of_the_reference() {
-        let pattern = |x: usize, y: usize| if (x / 2 + y / 2) % 2 == 0 { 0.1 } else { 0.12 };
+        let pattern = |x: usize, y: usize| {
+            if (x / 2 + y / 2).is_multiple_of(2) {
+                0.1
+            } else {
+                0.12
+            }
+        };
         let mut reference = Raster::new(W, H, 3);
         let mut lit = Raster::new(W, H, 3);
         for y in 0..H {
