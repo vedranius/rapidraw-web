@@ -2,6 +2,11 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.22.3
+
+- **Burst denoise under changing stage light.** A spotlight that goes on or off within a burst left dark shapes with ragged edges and coloured blotches: small changes of the light were averaged in, large ones were not, and the border between both showed. Every frame now gets the local brightness and colour of the sharpest frame before it is merged. The result has the light of that one moment, and lit areas use more frames, so they are cleaner.
+- `rapidraw_merge` names the frame that everything is matched to (`reference`), and measures the noise before and after against it.
+
 ## 1.22.2
 
 Burst denoise, after a first try on a real concert burst (ISO 12800):

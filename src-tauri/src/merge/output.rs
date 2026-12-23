@@ -121,6 +121,7 @@ pub struct MergePreview {
     pub excluded_count: usize,
     pub unaligned_count: usize,
     pub projection: Option<Projection>,
+    pub reference: Option<String>,
 }
 
 pub fn encode_jpeg_base64(image: &RgbImage) -> Result<String, String> {
