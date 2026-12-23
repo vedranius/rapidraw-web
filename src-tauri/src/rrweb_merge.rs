@@ -35,8 +35,8 @@ const MAX_COARSE_NOISE: f32 = 3.0;
 const SHARE_FROM: f32 = 0.15;
 const SHARE_FULL: f32 = 0.45;
 
-/// In cells: changes of the light over more than 12 pixels are evened out, the noise is finer and averaged as before
-const LIGHT_SIGMA: f32 = 3.0;
+/// In cells: changes of the light over more than 6 pixels are evened out, the noise is finer and averaged as before
+const LIGHT_SIGMA: f32 = 1.5;
 const LIGHT_FLOOR: f32 = 0.002;
 const MAX_LIGHT_GAIN: f32 = 2.0;
 
