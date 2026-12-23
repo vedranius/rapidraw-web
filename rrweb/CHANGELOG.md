@@ -9,6 +9,17 @@ Burst denoise, after a first try on a real concert burst (ISO 12800):
 - **Fewer ghosts behind a moving performer.** An arm of nearly the same brightness as what is behind it used to disappear in the noise when the frames were compared, and left blotches and dark shapes. Frames are now also compared over wider areas, where such movement shows. What moves comes from the sharpest frame and keeps its noise; the still parts of the photo are as clean as before.
 - **The merged photo starts with the camera's colours**, like the single RAWs, instead of darker and bluer: the DNG now carries the camera's JPEG of its sharpest frame, which *Match camera* needs.
 
+## 1.22.1
+
+Studio, after a second try on four concert RAWs (ISO 6400 to 12800):
+
+- **Noise is now removed on dark RAWs too.** They measured clean, because their noise shows only when the look brightens the photo; the ISO counts now as well. `denoise: "bm3d"` or `"ai"` always runs when asked for.
+- **The head is found by RapidRAW's face mask**, and without a visible face by the outline of the body. In a group the big face near the middle counts. A raised arm is no longer taken for the head, which moved the effects and the band name.
+- **Glitch** keeps the whole head clean, also in profile, and in a group every face.
+- **Many photos in one go no longer run out of memory:** the AI models are freed after every step. On a graphics card with 6 GB the fourth photo hung before. On Linux the memory they used goes back to the system too. `rapidraw_process` with AI masks and AI denoise does the same.
+- **A job that is killed leaves nothing in the edit of a photo:** Studio works on a temporary copy.
+- **Light in one colour** gets a neighbouring colour (red with amber, blue with cyan) instead of the opposite one.
+
 ## 1.22.0
 
 The new features of RapidRAW 1.7.4, for AI clients through the MCP server and without an open browser tab.

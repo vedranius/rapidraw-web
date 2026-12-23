@@ -5,6 +5,8 @@
 //!   between no denoise, BM3D and AI denoise.
 //! - `rrweb_resolve_ai`: generates the AI results (masks, maps, denoise) photos' edits need, without an open
 //!   editor, one photo at a time.
+//! - `rrweb_release_ai`: frees the AI models and what they computed for the last photo. On a small graphics card
+//!   mask and denoise models together do not fit when many photos are made in a row.
 //! - `rrweb_health`: memory and CPU of RapidRAW and the AI job queue, for `rapidraw_status`.
 use image::{DynamicImage, GenericImageView, imageops};
 use rayon::prelude::*;
@@ -308,6 +310,32 @@ pub async fn rrweb_resolve_ai(
                 }
             })
             .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn rrweb_release_ai(app_handle: tauri::AppHandle) -> Result<(), String> {
+    // freeing a model on the graphics card takes a moment; whoever is using one right now keeps it until done
+    tokio::task::spawn_blocking(move || {
+        use tauri::Manager;
+        let freed = app_handle
+            .state::<crate::AppState>()
+            .ai_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        let held = freed.is_some();
+        drop(freed);
+        // the model runtime uses the C allocator, which keeps about 1 GB of freed memory per photo to itself
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        if held {
+            // SAFETY: malloc_trim only gives free pages back to the system and may be called from any thread
+            unsafe { libc::malloc_trim(0) };
+        }
+        #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+        let _ = held;
     })
     .await
     .map_err(|e| e.to_string())

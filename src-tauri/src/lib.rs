@@ -736,6 +736,7 @@ pub fn run() {
             ai::jobs::get_ai_jobs_status,
             rrweb_tools::rrweb_measure_images,
             rrweb_tools::rrweb_resolve_ai,
+            rrweb_tools::rrweb_release_ai,
             rrweb_tools::rrweb_health,
             rrweb_erase::rrweb_erase,
             ai::jobs::get_pending_ai_paths,
