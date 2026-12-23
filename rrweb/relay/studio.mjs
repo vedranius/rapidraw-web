@@ -131,12 +131,13 @@ export function analyseMask(m) {
   return { coverage: r(coverage), box: [r(x0 / w), r(top / h), r((x1 + 1) / w), r((bottom + 1) / h)], center: r(sx / sum / w),
     head: [r(hx / w), r(hy / h)], headSize: r(size / h) };
 }
-/** The main face of a face mask, a big one near the middle: { head: [x, y], headSize } as fractions of the picture; null when there is none */
+/** Faces of a face mask: { head: [x, y], headSize, faces } as fractions of the picture, the main one is big and near the middle; null when there is none */
 export function analyseFaces(m) {
   const { w, h, channels, data } = m;
   const seen = new Uint8Array(w * h);
   const on = (k) => !seen[k] && data[k * channels] > 127;
   let best = null;
+  const all = [];
   for (let s = 0; s < w * h; s++) {
     if (!on(s)) continue;
     const f = { n: 0, x0: w, x1: 0, y0: h, y1: 0 };
@@ -150,13 +151,18 @@ export function analyseFaces(m) {
       for (const [to, ok] of [[k - 1, x > 0], [k + 1, x < w - 1], [k - w, y > 0], [k + w, y < h - 1]]) if (ok && on(to)) { seen[to] = 1; stack.push(to); }
     }
     f.score = Math.sqrt(f.n) * (1 - Math.abs((f.x0 + f.x1) / 2 / w - 0.5) * 1.2);
-    if (f.n >= w * h * 0.0001 && !(best?.score >= f.score)) best = f;
+    if (f.n < w * h * 0.0001) continue;
+    all.push(f);
+    if (!(best?.score >= f.score)) best = f;
   }
   if (!best) return null;
   const r = (v) => Math.round(v * 1000) / 1000;
   // the skin of a face ends at the hair: the head is larger, and reaches higher
-  const tall = Math.max(best.y1 - best.y0, best.x1 - best.x0) + 1;
-  return { head: [r((best.x0 + best.x1 + 1) / 2 / w), r(((best.y0 + best.y1 + 1) / 2 - tall * 0.12) / h)], headSize: r((tall * 0.85) / h) };
+  const headOf = (f) => {
+    const tall = Math.max(f.y1 - f.y0, f.x1 - f.x0) + 1;
+    return { head: [r((f.x0 + f.x1 + 1) / 2 / w), r(((f.y0 + f.y1 + 1) / 2 - tall * 0.12) / h)], headSize: r((tall * 0.85) / h) };
+  };
+  return { ...headOf(best), faces: all.sort((a, b) => b.n - a.n).slice(0, 12).map(headOf) };
 }
 
 export function hsv(r, g, b) {
@@ -345,6 +351,7 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
   }
   async function findPerformer(ctx, p, spec, dir) {
     const { file, pixels, photo } = await aiMask(ctx, p, spec, dir, { type: spec.subject ?? 'foreground', prompt: spec.subjectPrompt });
+    await freeAi(); // the face mask needs other models
     let where = analyseMask(pixels);
     if (where) {
       // the outline only suggests where the head is; RapidRAW's face mask knows it, unless the face is turned away
@@ -385,9 +392,11 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
         pending = null;
         if (!m || !mask) return;
         if (m.mask === 'face') {
-          // a soft oval over the head: the effect goes everywhere but there
-          const r = vars.headSize * H * (vars.sure ? 1 : 1.25);
-          await run('select.rect', { x: Math.round(vars.x * W - r * 0.8), y: Math.round(vars.y * H - r), width: Math.round(r * 1.6), height: Math.round(r * 2), ellipse: true, feather: Math.max(1, Math.round(r * 0.35)) });
+          // a soft oval over every head: the effect goes everywhere but there
+          for (const [i, f] of vars.faces.entries()) {
+            const r = f.headSize * H;
+            await run('select.rect', { x: Math.round(f.head[0] * W - r * 0.8), y: Math.round(f.head[1] * H - r), width: Math.round(r * 1.6), height: Math.round(r * 2), ellipse: true, mode: i ? 'add' : 'replace', feather: Math.max(1, Math.round(r * 0.35)) });
+          }
           await run('layer.layerMask.hideSelection');
           await run('select.deselect').catch(() => {});
           return;
@@ -496,7 +505,8 @@ export function createStudio({ apps, proc, bridge, maskDefaults = {}, dataDir, l
       // with room above the head the letters stand behind it: it covers only the lower part of one or two of them.
       // Without room they stand in front, at the bottom, where nothing hides them
       ...(top >= 0.17 ? { titleY: Math.min(0.42, top - 0.02), titleMask: 'behind' } : { titleY: 0.84, titleMask: '' }),
-      headSize, sure: !!base.where?.face, seed: spec.seed ?? 7,
+      // without a found face the outline tells only roughly where it is, in profile it can be beside the middle of the head
+      headSize, faces: base.where?.faces ?? [{ head, headSize: headSize * 1.6 }], seed: spec.seed ?? 7,
       ...toneVars(base.tones ?? { dark: 0.05, mid: 0.3, light: 0.9, backdrop: 0.14 }, base.lift) };
     vars.dimAll = Math.round(vars.dim * 35) / 100;
     const { width: W, height: H } = base.size;

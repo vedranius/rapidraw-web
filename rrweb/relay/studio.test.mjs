@@ -54,6 +54,7 @@ test('a raised arm is not the head, and the face mask gives the biggest face', (
   assert.ok(headSize > 0.05 && headSize < 0.16, `size ${headSize}`);
   const faces = analyseFaces(readPng(png(200, 160, (x, y) => (round(x, y, 30, 30, 4) || round(x, y, 140, 60, 12) ? [255, 255, 255] : [0, 0, 0]))));
   assert.ok(Math.abs(faces.head[0] - 0.7) < 0.01 && Math.abs(faces.head[1] - 0.36) < 0.02);
+  assert.equal(faces.faces.length, 2, 'every face is known, the biggest first');
   assert.equal(analyseFaces(readPng(png(20, 20, () => [0, 0, 0]))), null);
 });
 
@@ -149,7 +150,7 @@ test('one call makes a picture and a layered file, and leaves the edit of the ph
   assert.deepEqual(s.sidecar, s.edit);
   assert.ok(s.seen.commands.includes('select.saveSelection'));
   assert.ok(s.seen.saved.length && !s.seen.saved.includes(s.photo), 'only the copy gets masks, a killed job leaves no trace');
-  assert.equal(s.seen.freed, 2, 'the AI models are freed after the masks and after the photo');
+  assert.equal(s.seen.freed, 3, 'the AI models are freed after each mask and after the photo');
   assert.deepEqual(fs.readdirSync(path.join(s.dir, 'data', 'studio-work')), [], 'work files are gone');
   // again: nothing is overwritten
   await s.studio.run(s.ctx, { paths: [s.photo], looks: ['glitch'], longEdge: 1500, master: 'none' });

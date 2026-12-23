@@ -8,8 +8,8 @@ Studio, after a second try on four concert RAWs (ISO 6400 to 12800):
 
 - **Noise is now removed on dark RAWs too.** They measured clean, because their noise shows only when the look brightens the photo; the ISO counts now as well. `denoise: "bm3d"` or `"ai"` always runs when asked for.
 - **The head is found by RapidRAW's face mask**, and without a visible face by the outline of the body. In a group the big face near the middle counts. A raised arm is no longer taken for the head, which moved the effects and the band name.
-- **Glitch** keeps the whole head clean, also in profile.
-- **Many photos in one go no longer run out of memory:** the AI models are freed after every step. On a graphics card with 6 GB the fourth photo hung before. `rapidraw_process` with AI masks and AI denoise does the same.
+- **Glitch** keeps the whole head clean, also in profile, and in a group every face.
+- **Many photos in one go no longer run out of memory:** the AI models are freed after every step. On a graphics card with 6 GB the fourth photo hung before. On Linux the memory they used goes back to the system too. `rapidraw_process` with AI masks and AI denoise does the same.
 - **A job that is killed leaves nothing in the edit of a photo:** Studio works on a temporary copy.
 - **Light in one colour** gets a neighbouring colour (red with amber, blue with cyan) instead of the opposite one.
 

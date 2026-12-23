@@ -326,7 +326,16 @@ pub async fn rrweb_release_ai(app_handle: tauri::AppHandle) -> Result<(), String
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take();
+        let held = freed.is_some();
         drop(freed);
+        // the model runtime uses the C allocator, which keeps about 1 GB of freed memory per photo to itself
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        if held {
+            // SAFETY: malloc_trim only gives free pages back to the system and may be called from any thread
+            unsafe { libc::malloc_trim(0) };
+        }
+        #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+        let _ = held;
     })
     .await
     .map_err(|e| e.to_string())
