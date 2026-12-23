@@ -315,7 +315,11 @@ export function createProcessor({ bridge, defaults = {}, maskDefaults = {}, noti
               r.output = o.output;
             };
             const look = (denoise) => measureExport(p, adj, r.output, basis, { edge, denoise, before, grain: adj.grainAmount ?? 0 });
+            // mask and denoise models together do not fit on a small graphics card, and RapidRAW frees them only after two idle minutes
+            const heavy = aiMasks.length > 0 && r.denoise === 'ai';
+            if (heavy) await bridge('rrweb_release_ai', {}).catch(() => {});
             const [out] = await exportPhotos(ctx, [p], mine);
+            if (heavy) await bridge('rrweb_release_ai', {}).catch(() => {});
             if (out.skipped) r.skipped = true;
             else if (out.error || !out.output) throw new Error(out.error || 'export wrote no file');
             else r.output = out.output;
