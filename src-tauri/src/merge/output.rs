@@ -215,7 +215,15 @@ pub fn save_output(output: MergeOutput) -> Result<String, String> {
                 model: &model,
                 baseline_exposure: exposure,
             };
-            (encode_linear_dng(&output.image, &description)?, "dng")
+            let mut dng = encode_linear_dng(&output.image, &description)?;
+            if output.suffix == "Burst" {
+                dng = crate::rrweb_merge::embed_camera_jpeg(
+                    dng,
+                    &output.metadata_source,
+                    (output.image.width, output.image.height),
+                );
+            }
+            (dng, "dng")
         }
         Rendition::Display => (
             encode_display_tiff(&output.image, &output.metadata_source)?,

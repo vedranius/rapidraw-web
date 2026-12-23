@@ -2,6 +2,13 @@
 
 Versions of the web layer ([`rrweb/VERSION`](VERSION)). Every release also names the RapidRAW base it contains: `rapidraw-v<RapidRAW>-web-v<web>`. What's new in the upstream editor is in [RapidRAW's releases](https://github.com/CyberTimon/RapidRAW/releases).
 
+## 1.22.2
+
+Burst denoise, after a first try on a real concert burst (ISO 12800):
+
+- **Fewer ghosts behind a moving performer.** An arm of nearly the same brightness as what is behind it used to disappear in the noise when the frames were compared, and left blotches and dark shapes. Frames are now also compared over wider areas, where such movement shows. What moves comes from the sharpest frame and keeps its noise; the still parts of the photo are as clean as before.
+- **The merged photo starts with the camera's colours**, like the single RAWs, instead of darker and bluer: the DNG now carries the camera's JPEG of its sharpest frame, which *Match camera* needs.
+
 ## 1.22.1
 
 Studio, after a second try on four concert RAWs (ISO 6400 to 12800):

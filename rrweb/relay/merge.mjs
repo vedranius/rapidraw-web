@@ -48,7 +48,7 @@ const settingsSchema = { type: 'object', additionalProperties: false, descriptio
 export const MERGE_TOOL = {
   name: 'rapidraw_merge', title: 'Merge photos (headless job)',
   description: 'Merges several photos of one scene into a new file next to the first one; the originals are not touched. RAW files give a linear DNG that is edited like a RAW, others a 16-bit TIFF. Kinds: '
-    + 'burstDenoise: 2 to 64 frames of one burst into one clean photo (the cleanest result for high ISO concert shots: 4 frames halve the noise without inventing detail; what moved is taken from the sharpest frame and stays noisier); '
+    + 'burstDenoise: 2 to 64 frames of one burst into one clean photo (the cleanest result for high ISO concert shots: 4 frames halve the noise without inventing detail; what moved is taken from the sharpest frame and stays noisier, so with a performer in motion it cleans the stage and the background more than the performer); '
     + 'panorama: frames turned across a wide scene, overlapping by about a third (crowd, stage, hall); hdr: a bracket of different exposures; longExposure: averages a burst so that lights and movement blur; focusStack: frames focused at different distances. '
     + 'Actions: "find" searches a folder (or paths) for bursts, brackets and panoramas by capture time and exposure, tests the proposals on small versions, and merges nothing. "preview" analyses the photos and renders the result at up to 1600 px, once per entry of variants; then "show" returns those pictures to look at. '
     + '"merge" writes the file: pass jobId of a preview (fast within 10 minutes, no second analysis) or kind and paths. "discard" frees the memory of a preview you will not save. find, preview and merge return a jobId for rapidraw_job. '
@@ -61,7 +61,7 @@ export const MERGE_TOOL = {
     variants: { type: 'array', maxItems: MAX_VARIANTS, items: settingsSchema, description: 'preview: compare settings, e.g. [{"projection": "cylindrical"}, {"projection": "perspective"}]' },
     jobId: { type: 'string', description: 'show, merge: a preview job' },
     variant: { type: 'integer', minimum: 0, description: 'show, merge: which variant of the preview (default: show all, merge the first)' },
-    copyEditFrom: { type: 'string', description: 'merge: one of the merged photos; its look (tone, colour, detail) is copied to the new file, without masks, crop, erasures and denoise. The camera colour match of single RAWs does not exist for a merged DNG, so its colours still differ from the frame' },
+    copyEditFrom: { type: 'string', description: 'merge: one of the merged photos; its look (tone, colour, detail) is copied to the new file, without masks, crop, erasures and denoise. A burst DNG keeps the camera colours of its reference frame; the other merges of RAWs have no camera colour match, so their colours still differ from the frame' },
     folder: { type: 'string', description: 'find: default the photo library' }, recursive: bool,
     kinds: { type: 'array', items: { enum: ['burst', 'bracket', 'panorama'] }, description: 'find: only these (default all)' },
     minFrames: { type: 'integer', minimum: 2, maximum: 20, description: 'find: smallest burst (default 3)' },
@@ -334,7 +334,8 @@ export function createMerge({ bridge, proc, defaults = {}, diff, checkPath, list
       if (Object.keys(edit).length) await proc.patchPhoto(summary.path, edit);
       summary.copiedEdit = Object.keys(edit);
     }
-    if (summary.path.endsWith('.dng') && (await proc.load(paths[0])).cameraMatch) {
+    // a burst DNG carries the camera JPEG of its reference frame (src-tauri/src/rrweb_merge.rs), the others have none
+    if (kind !== 'burstDenoise' && summary.path.endsWith('.dng') && (await proc.load(paths[0])).cameraMatch) {
       summary.look = 'RapidRAW matches single RAWs to the camera\'s own JPEG colours; a merged DNG has no such JPEG, so it starts flatter and with other colours. Compare it with a frame in rapidraw_preview and correct contrast, temperature and hue.';
     }
     if (kind === 'burstDenoise') {
@@ -346,6 +347,7 @@ export function createMerge({ bridge, proc, defaults = {}, diff, checkPath, list
         summary.noise = { oneFrame: Math.round(one.noise * 100) / 100, merged: Math.round(all.noise * 100) / 100,
           // RapidRAW's capture sharpening is for camera RAWs only, so a part of the difference is sharpness
           ...(summary.path.endsWith('.dng') ? { note: 'Single RAWs are sharpened when developed, the merged DNG is not: add a little sharpness if it looks soft' } : {}) };
+        summary.motion = 'What moved comes from the sharpest frame alone and has its noise. Look at the performer at full size; if it is visibly noisier than the background, use a light noise reduction on the new photo.';
       } catch (e) { ctx.log(`noise not measured: ${e.message}`); }
     }
     ctx.result({ path: summary.path, ok: true });
