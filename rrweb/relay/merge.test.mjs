@@ -113,11 +113,14 @@ test('preview keeps the merge, show returns the pictures, merge saves the chosen
 
 test('merge copies the look of a frame, measures the noise of a burst', async () => {
   sidecars.set(abc[1], { exposure: 0.7, masks: [{ id: 'm' }] });
+  onStart = () => ({ reference: abc[2] });
   const s = await job({ action: 'merge', kind: 'burstDenoise', paths: abc, copyEditFrom: abc[1] });
   assert.equal(s.state, 'done', s.error);
   assert.deepEqual(s.summary.copiedEdit, ['exposure']);
   assert.equal(sidecars.get(s.summary.path).exposure, 0.7);
   assert.ok(s.summary.noise);
+  assert.equal(s.summary.reference, abc[2], 'the frame that moving things come from');
+  assert.ok(calls.some(([cmd, args]) => cmd === 'generate_preview_for_path' && args.path === abc[2]), 'noise is compared with that frame');
 });
 
 test('a failed or cancelled merge is discarded', async () => {

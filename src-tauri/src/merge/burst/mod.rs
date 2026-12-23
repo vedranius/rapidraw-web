@@ -13,6 +13,7 @@ use crate::merge::raster::{
 use crate::merge::source::{SourceLoader, ensure_same_size, file_name, natural_key};
 use crate::merge::{MergeContext, MergeSession, parse_settings};
 use crate::render::color_space::luminance;
+use crate::rrweb_merge::match_light;
 use nalgebra::Matrix3;
 use rayon::prelude::*;
 use robust::{Contribution, Merger, contribution};
@@ -160,7 +161,10 @@ struct Denoiser<'a> {
 
 impl Denoiser<'_> {
     fn noise(&self, image: &Raster, transform: &Matrix3<f64>) -> Option<NoiseModel> {
-        let (aligned, valid) = align(image.clone(), transform, None, self.interpolation);
+        let (aligned, valid) = match_light(
+            self.reference,
+            align(image.clone(), transform, None, self.interpolation),
+        );
         NoiseModel::estimate(self.reference, &aligned, &valid)
     }
 
@@ -174,8 +178,12 @@ impl Denoiser<'_> {
             .local
             .as_ref()
             .and_then(|local| local.field(&image, transform))
-            .map(|field| warp_along(&image, transform, &field, self.interpolation));
-        let (aligned, valid) = align(image, transform, None, self.interpolation);
+            .map(|field| warp_along(&image, transform, &field, self.interpolation))
+            .map(|frame| match_light(self.reference, frame));
+        let (aligned, valid) = match_light(
+            self.reference,
+            align(image, transform, None, self.interpolation),
+        );
         let base = contribution(model, self.reference, &aligned, &valid);
         drop((aligned, valid));
         match refined {
@@ -533,6 +541,8 @@ impl MergeSession for BurstSession {
             height: full.height,
             image_count: self.frames.len(),
             unaligned_count: self.unaligned,
+            reference: (self.mode == Mode::Denoise)
+                .then(|| self.frames[self.reference].path.clone()),
             ..Default::default()
         })
     }

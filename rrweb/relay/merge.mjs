@@ -288,7 +288,7 @@ export function createMerge({ bridge, proc, defaults = {}, diff, checkPath, list
     return p;
   }
 
-  const facts = (p) => ({ width: p.width, height: p.height, images: p.imageCount, ...(p.projection ? { projection: p.projection } : {}), ...(p.excludedCount ? { excluded: p.excludedCount } : {}), ...(p.unalignedCount ? { unaligned: p.unalignedCount } : {}) });
+  const facts = (p) => ({ width: p.width, height: p.height, images: p.imageCount, ...(p.reference ? { reference: p.reference } : {}), ...(p.projection ? { projection: p.projection } : {}), ...(p.excludedCount ? { excluded: p.excludedCount } : {}), ...(p.unalignedCount ? { unaligned: p.unalignedCount } : {}) });
   const problems = (p) => [
     ...(p.excludedCount ? [`${p.excludedCount} photo(s) did not match the others and were left out.`] : []),
     ...(p.unalignedCount ? [`${p.unalignedCount} photo(s) could not be aligned and were used unshifted: look for doubled edges, or leave out the frame that moved.`] : []),
@@ -342,12 +342,13 @@ export function createMerge({ bridge, proc, defaults = {}, diff, checkPath, list
       try {
         // the same look on one frame and on the result, both without noise reduction
         const look = await proc.load(summary.path);
-        const one = await proc.measureSource(paths[0], { ...look, toneMapper: (await proc.load(paths[0])).toneMapper });
+        const frame = summary.reference ?? paths[0];
+        const one = await proc.measureSource(frame, { ...look, toneMapper: (await proc.load(frame)).toneMapper });
         const all = await proc.measureSource(summary.path, look);
         summary.noise = { oneFrame: Math.round(one.noise * 100) / 100, merged: Math.round(all.noise * 100) / 100,
           // RapidRAW's capture sharpening is for camera RAWs only, so a part of the difference is sharpness
           ...(summary.path.endsWith('.dng') ? { note: 'Single RAWs are sharpened when developed, the merged DNG is not: add a little sharpness if it looks soft' } : {}) };
-        summary.motion = 'What moved comes from the sharpest frame alone and has its noise. Look at the performer at full size; if it is visibly noisier than the background, use a light noise reduction on the new photo.';
+        summary.motion = 'What moved comes from the sharpest frame alone (reference) and has its noise. Look at the performer at full size; if it is visibly noisier than the background, use a light noise reduction on the new photo.';
       } catch (e) { ctx.log(`noise not measured: ${e.message}`); }
     }
     ctx.result({ path: summary.path, ok: true });

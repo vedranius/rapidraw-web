@@ -1,5 +1,7 @@
-//! rapidraw-web: two additions to upstream's burst denoise, for concert photos.
+//! rapidraw-web: additions to upstream's burst denoise, for concert photos.
 //!
+//! - `match_light`: stage lights change from frame to frame. Upstream averages small changes and rejects large ones, and
+//!   the border between both shows as a dark shape or a blotch. Every frame first gets the light of the reference.
 //! - `moving_areas`: upstream compares frames pixel by pixel. At a high ISO a moving arm of nearly the same
 //!   brightness as what is behind it stays below the noise there and leaves a ghost. Over a wider area the noise
 //!   averages out and the movement does not.
@@ -33,9 +35,18 @@ const MAX_COARSE_NOISE: f32 = 3.0;
 const SHARE_FROM: f32 = 0.15;
 const SHARE_FULL: f32 = 0.45;
 
+/// In cells: changes of the light over more than 6 pixels are evened out, the noise is finer and averaged as before
+const LIGHT_SIGMA: f32 = 1.5;
+const LIGHT_FLOOR: f32 = 0.002;
+const MAX_LIGHT_GAIN: f32 = 2.0;
+
 const JPEG_EDGE: u32 = 1600;
 const JPEG_MIN_EDGE: u32 = 480;
 const JPEG_QUALITY: u8 = 92;
+
+fn cell_position(pixel: usize) -> f32 {
+    (pixel as f32 + 0.5) / CELL as f32 - 0.5
+}
 
 fn cells(data: &[f32], width: usize, height: usize, channels: usize) -> Raster {
     let (columns, rows) = (width.div_ceil(CELL), height.div_ceil(CELL));
@@ -59,6 +70,55 @@ fn cells(data: &[f32], width: usize, height: usize, channels: usize) -> Raster {
             }
         });
     out
+}
+
+/// The aligned frame (and which of its pixels are valid) with the local brightness and colour of the reference
+pub fn match_light(
+    reference: &Raster,
+    (mut aligned, valid): (Raster, Vec<f32>),
+) -> (Raster, Vec<f32>) {
+    let (width, height) = (aligned.width, aligned.height);
+    let weighted = |image: &Raster| {
+        let data: Vec<f32> = image
+            .data
+            .par_chunks(3)
+            .zip(valid.par_iter())
+            .flat_map_iter(|(p, &v)| [p[0] * v, p[1] * v, p[2] * v])
+            .collect();
+        gaussian_blur(&cells(&data, width, height, 3), LIGHT_SIGMA)
+    };
+    let (own, wanted) = (weighted(&aligned), weighted(reference));
+    let weight = gaussian_blur(&cells(&valid, width, height, 1), LIGHT_SIGMA);
+    // a gain for lit surfaces, an offset for what it does not reach (a beam in the haze, deep black)
+    let mut change = Raster::new(own.width, own.height, 6);
+    change
+        .data
+        .par_chunks_mut(6)
+        .enumerate()
+        .for_each(|(i, out)| {
+            let w = weight.data[i].max(1e-3);
+            for c in 0..3 {
+                let (own, wanted) = (own.data[i * 3 + c] / w, wanted.data[i * 3 + c] / w);
+                let gain = ((wanted + LIGHT_FLOOR) / (own + LIGHT_FLOOR))
+                    .clamp(1.0 / MAX_LIGHT_GAIN, MAX_LIGHT_GAIN);
+                out[c] = gain;
+                out[3 + c] = wanted - gain * own;
+            }
+        });
+    aligned
+        .data
+        .par_chunks_mut(width * 3)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let mut at = [0.0f32; 6];
+            for (x, pixel) in row.chunks_mut(3).enumerate() {
+                change.bilinear(cell_position(x), cell_position(y), &mut at);
+                for c in 0..3 {
+                    pixel[c] = pixel[c] * at[c] + at[3 + c];
+                }
+            }
+        });
+    (aligned, valid)
 }
 
 /// The spread of the differences where nothing moves, 1 for white noise
@@ -123,10 +183,9 @@ pub fn moving_areas(
         .par_chunks_mut(width)
         .enumerate()
         .for_each(|(y, row)| {
-            let cell = |v: usize| (v as f32 + 0.5) / CELL as f32 - 0.5;
             let mut value = [0.0f32];
             for (x, r) in row.iter_mut().enumerate() {
-                moving.bilinear(cell(x), cell(y), &mut value);
+                moving.bilinear(cell_position(x), cell_position(y), &mut value);
                 *r = r.max(value[0]);
             }
         });
@@ -304,6 +363,47 @@ mod tests {
         assert!(share(&still, 20..460) < 0.02, "{}", share(&still, 20..460));
         let light = run(&frame(5, 1.0, None), &frame(6, 1.03, None));
         assert!(share(&light, 20..460) < 0.05, "{}", share(&light, 20..460));
+    }
+
+    #[test]
+    fn a_frame_gets_the_light_of_the_reference() {
+        let pattern = |x: usize, y: usize| {
+            if (x / 2 + y / 2).is_multiple_of(2) {
+                0.1
+            } else {
+                0.12
+            }
+        };
+        let mut reference = Raster::new(W, H, 3);
+        let mut lit = Raster::new(W, H, 3);
+        for y in 0..H {
+            for x in 0..W {
+                // a brighter wash everywhere and a beam with a soft edge that is off in the reference
+                let beam = smoothstep(200.0, 260.0, x as f32) * 0.05;
+                for c in 0..3 {
+                    let i = (y * W + x) * 3 + c;
+                    reference.data[i] = pattern(x, y);
+                    lit.data[i] = pattern(x, y) * 1.4 + beam;
+                }
+            }
+        }
+        // outside of the frame there is nothing to compare with
+        let mut valid = vec![1.0; W * H];
+        for y in 0..H {
+            for x in 0..20 {
+                valid[y * W + x] = 0.0;
+                lit.data[(y * W + x) * 3..][..3].fill(0.0);
+            }
+        }
+        let (matched, _) = match_light(&reference, (lit, valid));
+        let mut worst = 0.0f32;
+        for y in 0..H {
+            for x in 21..W {
+                let i = (y * W + x) * 3;
+                worst = worst.max((matched.data[i] - reference.data[i]).abs());
+            }
+        }
+        assert!(worst < 0.005, "{worst}");
     }
 
     #[test]

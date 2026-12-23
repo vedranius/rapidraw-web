@@ -273,7 +273,7 @@ piše u `qa.checked: "preview"`. LUT se ne provjerava. Izoštravanje pri exportu
 RAW-ova (uređuje se kao RAW), 16-bitni TIFF iz ostalih.
 
 - `burstDenoise`: 2 do 64 fotke istog bursta u jednu čistu. Za ISO 6400 i više to je najčišći rezultat: 4 fotke
-  prepolove šum i ništa ne izmisle. Ono što se miče uzima se iz najoštrije fotke. `noise` u sažetku pokazuje šum prije i
+  prepolove šum i ništa ne izmisle. Ono što se miče i svjetlo na sceni uzimaju se iz najoštrije fotke (`reference`), pa smeta manje ako se reflektori pale. `noise` u sažetku pokazuje šum prije i
   poslije. RapidRAW spojeni DNG ne izoštrava pri razvijanju kao RAW, pa mu po potrebi dodaj malo oštrine.
   Boje i kontrast kreću kao na pojedinoj fotki, jer DNG nosi JPEG iz aparata od najoštrije fotke (`cameraMatch`). DNG iz
   ostalih spajanja ga nema, pa kreće blaži i s nešto drugačijim bojama. Izvođač koji se jako miče uzet je iz jedne
